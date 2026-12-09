@@ -27,7 +27,7 @@ def h(b):
 # ── OPEN ──────────────────────────────────────────────────────────────────────
 open_inputs = [
     (0, 0, 1, 0),
-    (7, 100000, 1400, 0xDEADBEEF),
+    (7, 100000, 1300, 0xDEADBEEF),
     (31, 0xFFFFFFFF, 8188, 0x00000000),
     (1, 17, 4, 0x811C9DC5),
 ]
@@ -108,7 +108,7 @@ fnvs = [{"data": h(d), "checksum": p.fnv1a32(d)} for d in fnv_inputs]
 assert p.fnv1a32(b"") == 0x811C9DC5
 assert p.fnv1a32(b"hello") == 0x4F9F2CAB
 counts = [{"total_len": t, "chunk_size": c, "n": p.num_chunks(t, c)}
-          for (t, c) in [(0, 1400), (1400, 1400), (1401, 1400), (100000, 1400), (17, 4)]]
+          for (t, c) in [(0, 1300), (1300, 1300), (1301, 1300), (100000, 1300), (17, 4)]]
 ok(f"{len(fnvs)} FNV + {len(counts)} chunk-count anchors")
 
 doc = {

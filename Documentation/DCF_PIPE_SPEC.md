@@ -151,7 +151,7 @@ change. `python/dcf/pipe/protocol.py` ships tuned presets (`profile("hydramodem"
 
 | Profile | chunk_size | nparity | credit_window | Rationale |
 |---------|-----------|---------|---------------|-----------|
-| `lan` | 1400 | 16 | 16 | MTU-sized; parity is cheap at 10 Mb/s+; deep window |
+| `lan` | 1300 | 16 | 16 | MTU-sized (FEC-wrapped chunk ≤ 1472 B); parity is cheap at 10 Mb/s+; deep window |
 | `hydramodem` | 256 | **0** | 2 | see below |
 | `sneakernet` | 8192 | 0 | 32 | fast reliable medium; maximize per-chunk payload |
 
@@ -165,7 +165,7 @@ comparison):
   corrected. Setting `nparity=0` passes chunks through unwrapped; measured on-air overhead
   drops to the 6-byte chunk header alone (<3%). **Losslessness is unaffected**: a chunk the
   PHY can't recover simply never arrives, which is exactly the gap Φ's NACK path handles.
-- **`chunk_size = 256`.** At ~10 B/s a 1400-byte chunk is ~2.3 minutes, so one loss costs
+- **`chunk_size = 256`.** At ~10 B/s a 1300-byte chunk is ~2.1 minutes, so one loss costs
   2.3 minutes; a 256-byte chunk costs ~25 s. Small enough to bound loss cost, large enough
   that the 6-byte header stays negligible.
 - **`credit_window = 2`.** Authorizing chunks the link needs minutes to carry buys nothing;

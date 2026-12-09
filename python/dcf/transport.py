@@ -78,6 +78,17 @@ class OutboundQueue:
                 (self._lo if self._lo else self._hi).popleft()
                 self.dropped += 1
 
+    def put_wait(self, item, priority=False):
+        """Put without ever shedding: block while the queue is full."""
+        with self._lock:
+            while len(self._hi) + len(self._lo) >= self.maxlen:
+                self._lock.release()
+                try:
+                    time.sleep(0.002)
+                finally:
+                    self._lock.acquire()
+            (self._hi if priority else self._lo).append(item)
+
     def get(self):
         """Pop the next item (priority first), or None if empty. Non-blocking."""
         with self._lock:
@@ -123,6 +134,15 @@ class Transport(ABC):
         before = self._q.dropped
         self._q.put((bytes(frame), dest), priority=priority)
         return self._q.dropped == before
+
+    def send_all(self, frames, dest=None, priority=False):
+        """Enqueue many frames losslessly: block (backpressure) instead of shedding
+        when the queue is full. Returns False if the transport stopped mid-way."""
+        for f in frames:
+            if not self._running:
+                return False
+            self._q.put_wait((bytes(f), dest), priority=priority)
+        return True
 
     def send_now(self, frame, dest=None):
         """Transmit synchronously on the caller's thread, bypassing the outbound queue

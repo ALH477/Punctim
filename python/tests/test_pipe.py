@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "MCP"))
+import feclab_core as fc  # noqa: E402
 import pipelab_core as pc  # noqa: E402
 from dcf.pipe import run_transfer, profile as pipe_profile, PipeSender  # noqa: E402
 
@@ -94,6 +95,12 @@ class TestHydraModemProfile(unittest.TestCase):
     def test_lan_profile_does_use_fec(self):
         """Contrast: on a fast link, parity is cheap and worth it."""
         self.assertGreater(pipe_profile("lan")["nparity"], 0)
+
+    def test_lan_datagram_fits_mtu(self):
+        """A FEC-wrapped lan chunk + 6-B header + 28-B IPv4/UDP must not IP-fragment."""
+        p = pipe_profile("lan")
+        wrapped = len(fc.encode_message(bytes(p["chunk_size"]), p["nparity"]))
+        self.assertLessEqual(wrapped + pc.CHUNK_HDR_LEN + 28, 1500)
 
 
 if __name__ == "__main__":

@@ -15,9 +15,9 @@
     {
       "session_id": 7,
       "total_len": 100000,
-      "chunk_size": 1400,
+      "chunk_size": 1300,
       "checksum": 3735928559,
-      "bytes": "00010007000186a00578deadbeef"
+      "bytes": "00010007000186a00514deadbeef"
     },
     {
       "session_id": 31,
@@ -176,23 +176,23 @@
   "counts": [
     {
       "total_len": 0,
-      "chunk_size": 1400,
+      "chunk_size": 1300,
       "n": 0
     },
     {
-      "total_len": 1400,
-      "chunk_size": 1400,
+      "total_len": 1300,
+      "chunk_size": 1300,
       "n": 1
     },
     {
-      "total_len": 1401,
-      "chunk_size": 1400,
+      "total_len": 1301,
+      "chunk_size": 1300,
       "n": 2
     },
     {
       "total_len": 100000,
-      "chunk_size": 1400,
-      "n": 72
+      "chunk_size": 1300,
+      "n": 77
     },
     {
       "total_len": 17,

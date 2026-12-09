@@ -39,7 +39,7 @@ import feclab_core as fec  # noqa: E402
 #                link needs minutes to carry buys nothing.
 #   sneakernet — bulk over a fast, reliable medium; huge chunks, no FEC.
 PROFILES = {
-    "lan":        {"chunk_size": 1400, "nparity": 16, "credit_window": 16},
+    "lan":        {"chunk_size": 1300, "nparity": 16, "credit_window": 16},
     "hydramodem": {"chunk_size": 256,  "nparity": 0,  "credit_window": 2},
     "sneakernet": {"chunk_size": 8192, "nparity": 0,  "credit_window": 32},
 }

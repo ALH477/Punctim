@@ -64,6 +64,25 @@ class TestBuffer(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, "numpy required for the transport layer")
 class TestTransports(unittest.TestCase):
+    def test_send_all_backpressures_instead_of_shedding(self):
+        # R12: a 2048-frame SSTV burst must not shed on a queue far smaller than it.
+        med = T.LoopbackMedium()
+        rx = T.LoopbackTransport("rx-sstv", med)
+        got = []
+        rx.start(lambda f, m: got.append(f))
+        tx = T.LoopbackTransport("tx-sstv", med, queue_max=8, rate_bps=2_000_000, pace=True)
+        tx.start(lambda f, m: None)
+        burst = [wire.encode(0, i & 0xFFFF, 0x00A1, 0xBEEF, bytes([i & 0xFF] * 4), 0)
+                for i in range(2048)]
+        try:
+            self.assertTrue(tx.send_all(burst))
+            self.assertEqual(tx.dropped, 0)
+            self._wait(lambda: tx.sent == len(burst), 30.0)
+            self.assertEqual(tx.sent, len(burst))
+            self.assertEqual(len(got), len(burst))
+        finally:
+            tx.stop(); rx.stop()
+
     def test_loopback_relay(self):
         med = T.LoopbackMedium()
         a, b = T.LoopbackTransport("a", med), T.LoopbackTransport("b", med)

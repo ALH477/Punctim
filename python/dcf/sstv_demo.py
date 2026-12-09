@@ -128,8 +128,7 @@ def main(argv=None):
         print(f"sstv_demo: {args.image} ({len(payload)} B) -> {len(frames)} frames "
               f"({total_frags} data frags) over {args.transport}, channel {args.channel!r} "
               f"(dst 0x{dst:04X})")
-        for f in frames:
-            tx.send(f)
+        tx.send_all(frames)
         if not done.wait(args.timeout):
             print(f"\n  TIMEOUT after {args.timeout}s; image incomplete "
                   f"({reasm.finalize()})")

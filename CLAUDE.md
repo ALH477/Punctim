@@ -397,7 +397,7 @@ untouched. Spec: `Documentation/DCF_PIPE_SPEC.md`.
   the invariant is timing-agnostic (a 2 ms LAN round == a 2 min acoustic round).
 - **Flow control is receiver-driven credit** (not sender congestion windows): simpler and
   naturally rate-limiting for a fleet of known devices.
-- **Link profiles** (`pipe.profile(name)`): `lan` (1400 B, nparity 16, W 16) vs
+- **Link profiles** (`pipe.profile(name)`): `lan` (1300 B, nparity 16, W 16) vs
   **`hydramodem` (256 B, nparity 0, W 2)** — on the ~8–12 B/s acoustic link airtime is the
   only scarce resource, so the modem's own conv-FEC+interleaver does the correcting and
   DCF-Pipe adds no second parity layer (measured on-air overhead < 3%, vs ~58% if
