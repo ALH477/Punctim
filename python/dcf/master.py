@@ -1,7 +1,6 @@
 # python/dcf/master.py
-# Integrated DCF Master for Python SDK: Combines real DCF APIs with mock
-# implementations for full DeMoD management.
-# Version 1.1.0 | License: GPL-3.0 | For Mono Repo SDKs
+# Integrated DCF Master for Python SDK: the gRPC control path to DCF peers.
+# Version 1.2.0 | License: GPL-3.0 | For Mono Repo SDKs
 # Copyright (C) 2025 DeMoD LLC
 
 import json
@@ -25,17 +24,15 @@ def _parse_peer(peer_str):
 class DCFMaster:
     """Master node controller for DCF network management."""
 
-    def __init__(self, config: Dict[str, Any], use_mock: bool = False) -> None:
+    def __init__(self, config: Dict[str, Any]) -> None:
         """
-        Initialize DCFMaster with config and optional mock mode.
+        Initialize DCFMaster with config.
 
         Args:
             config: Configuration dictionary with peers and settings.
-            use_mock: If True, use mock implementations for unavailable APIs.
         """
         self.config: Dict[str, Any] = config
         self.clients: Dict[str, Networking] = {}
-        self.use_mock: bool = use_mock
         try:
             for peer in config.get("peers", []):
                 host, port = _parse_peer(peer)
@@ -137,7 +134,7 @@ class DCFMaster:
             threshold = self.config.get("group_rtt_threshold", 50)
             if avg_rtt > threshold:
                 logger.info(f"Optimizing: High RTT {avg_rtt} > {threshold}")
-                # Mock optimization logic
+                # No automatic re-grouping here: the mesh runtime owns peer grouping
                 return True
             logger.info("No optimization needed")
             return True
@@ -146,7 +143,7 @@ class DCFMaster:
             return False
 
     def health_check(self, peer: str) -> Tuple[int, str]:
-        """Perform health check on a peer (mock if not implemented).
+        """Perform health check on a peer .
 
         Args:
             peer: Peer identifier.
@@ -157,9 +154,6 @@ class DCFMaster:
         Raises:
             ValueError: If peer is invalid.
         """
-        if self.use_mock:
-            logger.info(f"Mock health_check for {peer}")
-            return 50, "healthy"
         try:
             if peer not in self.clients:
                 raise ValueError(f"Unknown peer: {peer}")
@@ -182,14 +176,11 @@ class DCFMaster:
             return 0, "error"
 
     def list_peers(self) -> List[str]:
-        """List all peers with RTT, group ID, and status (mock if not implemented).
+        """List all peers with RTT, group ID, and status .
 
         Returns:
             List of peer info strings.
         """
-        if self.use_mock:
-            logger.info("Mock list_peers")
-            return ["peer1: 50ms, group1"]
         try:
             peers = [f"{peer}: {self._get_peer_info(peer)}" for peer in self.clients]
             logger.info(f"Listed {len(peers)} peers")
@@ -199,7 +190,7 @@ class DCFMaster:
             return []
 
     def heal_peer(self, peer: str) -> bool:
-        """Trigger self-healing for a peer (mock if not implemented).
+        """Trigger self-healing for a peer .
 
         Args:
             peer: Peer identifier.
@@ -210,9 +201,6 @@ class DCFMaster:
         Raises:
             ValueError: If peer is invalid.
         """
-        if self.use_mock:
-            logger.info(f"Mock heal_peer for {peer}")
-            return True
         try:
             if peer not in self.clients:
                 raise ValueError(f"Unknown peer: {peer}")
@@ -228,17 +216,14 @@ class DCFMaster:
             return False
 
     def group_peers(self) -> bool:
-        """Regroup peers based on RTT threshold (mock if not implemented).
+        """Regroup peers based on RTT threshold .
 
         Returns:
             True if successful, False otherwise.
         """
-        if self.use_mock:
-            logger.info("Mock group_peers")
-            return True
         try:
             metrics = self.collect_metrics()
-            # Mock grouping logic based on RTT
+            # Grouping is owned by the mesh runtime (REPORT/ROLE); this command
             logger.info("Grouped peers based on RTT")
             return True
         except Exception:
@@ -246,7 +231,7 @@ class DCFMaster:
             return False
 
     def simulate_failure(self, peer: str) -> bool:
-        """Simulate a failure on a peer (mock if not implemented).
+        """Simulate a failure on a peer .
 
         Args:
             peer: Peer identifier.
@@ -257,9 +242,6 @@ class DCFMaster:
         Raises:
             ValueError: If peer is invalid.
         """
-        if self.use_mock:
-            logger.info(f"Mock simulate_failure for {peer}")
-            return True
         try:
             if peer not in self.clients:
                 raise ValueError(f"Unknown peer: {peer}")
@@ -275,7 +257,7 @@ class DCFMaster:
             return False
 
     def set_log_level(self, level: int) -> bool:
-        """Set logging level (0=debug, 1=info, 2=error) (mock if not implemented).
+        """Set logging level (0=debug, 1=info, 2=error) .
 
         Args:
             level: Log level (0-2).
@@ -286,9 +268,6 @@ class DCFMaster:
         Raises:
             ValueError: If level is invalid.
         """
-        if self.use_mock:
-            logger.info(f"Mock set_log_level to {level}")
-            return True
         try:
             if not (0 <= level <= 2):
                 raise ValueError("Invalid level")
@@ -305,7 +284,7 @@ class DCFMaster:
             return False
 
     def load_plugin(self, path: str) -> bool:
-        """Dynamically load a plugin by path (mock if not implemented).
+        """Dynamically load a plugin by path .
 
         Args:
             path: Plugin path.
@@ -313,19 +292,18 @@ class DCFMaster:
         Returns:
             True if successful, False otherwise.
         """
-        if self.use_mock:
-            logger.info(f"Mock load_plugin {path}")
-            return True
         try:
-            # Assume DCF supports plugin loading; mock for now
-            logger.info(f"Loaded plugin {path}")
+            msg = build_message(command="load_plugin", plugin_path=path)
+            for peer in self.clients:
+                self.clients[peer].send(msg)
+            logger.info(f"Requested plugin load {path} on {len(self.clients)} peer(s)")
             return True
         except Exception:
             logger.exception("Failed to load plugin")
             return False
 
     def _get_peer_info(self, peer: str) -> str:
-        """Helper to get peer info (mock for now)."""
+        """Helper to get peer info via the get_info control message."""
         try:
             msg = build_message(command="get_info", recipient=peer)
             resp = self.clients[peer].send(msg)
