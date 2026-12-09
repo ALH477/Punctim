@@ -29,11 +29,12 @@
     "bin/"
   ],
   "scripts": {
-    "certify": "node test/certify.js && node test/certify_superpack.js && node test/certify_fec.js && node test/certify_text.js && node test/certify_medium.js",
+    "certify": "node test/certify.js && node test/certify_superpack.js && node test/certify_fec.js && node test/certify_text.js && node test/certify_game.js && node test/certify_medium.js",
     "certify:superpack": "node test/certify_superpack.js",
     "certify:fec": "node test/certify_fec.js",
     "certify:text": "node test/certify_text.js",
-    "test": "node test/certify.js && node test/certify_superpack.js && node test/certify_fec.js && node test/certify_text.js && node test/certify_medium.js"
+    "certify:game": "node test/certify_game.js",
+    "test": "node test/certify.js && node test/certify_superpack.js && node test/certify_fec.js && node test/certify_text.js && node test/certify_game.js && node test/certify_medium.js"
   },
   "repository": {
     "type": "git",
