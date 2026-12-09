@@ -396,6 +396,10 @@ The largest single cluster. Public headers promise ~2× what the build ships
 - [ ] **[S] STUB — non-Linux snake raw-L2 transport.**
   `snake_l2.c` is Linux-only (`AF_PACKET`); other platforms get failing stubs.
   — `hydramodem/dcf-tools/snake_l2.c:4`.
+  **ASSESSMENT 2026-12-09 — platform work, not a quick stub.** A conforming
+  port needs `dl_ppi`/`dl_tx` (macOS) or `BPF` with tap devices (BSD) — the
+  Linux path is correct as-is. Keep open until someone can test on those
+  platforms; do not fake it with a loopback fallback.
 - [x] **[S] STUB — HydraModem baseline FEC is repetition-3.** The
   convolutional+Viterbi / Reed-Solomon upgrade is documented but not in the
   portable-C baseline (`hydra_fec.h`); the compiled-Faust backend already has
