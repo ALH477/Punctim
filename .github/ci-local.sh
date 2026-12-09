@@ -381,6 +381,7 @@ certify-lua() {
   "$LUA" lua/dcf_talk.lua --budget
   step "Certify the Lua agent harness";               "$LUA" lua/selftest_agent.lua
   step "Certify the Lua DCF-Snake adapter";           "$LUA" lua/selftest_snake.lua
+  step "Certify the Lua DCF-Game adapter";           "$LUA" lua/selftest_game.lua
   step "Certify the Lua transport (SuperPack + FEC batching)"
   "$LUA" -e 'local X=dofile("lua/dcf_transport.lua") local r=X.report(40,"wan") assert(r.datagrams==1 and r.kbps<90, "transport batching regressed") print(("transport OK: %d frames -> %d datagram, %.1f kbps"):format(r.frames,r.datagrams,r.kbps))'
   step "Certify the Lua SuperPack container";         "$LUA" lua/dcf_superpack.lua

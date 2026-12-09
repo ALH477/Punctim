@@ -15,6 +15,8 @@ from DeMoD LLC on request.
 |------|------|
 | `dcf_audio.lua` | the framework: DeModFrame codec, L2 `packetize` / `Reassembler`, PCM-diag, PM params, and the **frequency rendezvous** helpers. Self-certifies on load (`M.CERTIFIED`). |
 | `dcf_snake.lua` | DCF-Snake L2: the 5:11 mixer plane (32 sources, <=8188 B/message), BEACON grandmaster media clock, `unwrap_pid`, and mixer timeline/skew/PI-servo helpers. Self-certifies on load. |
+| `dcf_game.lua` | DCF-Game L2: the 11:5 seq split (packet_id 0..2047, 5-bit frag index, <=124 B/message), reassembler, and the certified 14-byte SNAPSHOT layout (Q8.8). Self-certifies on load. |
+| `selftest_game.lua` | golden-vector certification for `dcf_game.lua` against the full `game_vectors.json` (`lua lua/selftest_game.lua`, exit 0/1) |
 | `selftest_snake.lua` | golden-vector certification for `dcf_snake.lua` (`lua lua/selftest_snake.lua`, exit 0/1) |
 | `dcf_transport.lua` | how a burst of frames becomes datagrams: SuperPack batching + Reed-Solomon, per-link presets (`lan`/`wan`/`rf`/`acoustic`) |
 | `dcf_voice.lua` | **L3**: jitter buffer (modular, adaptive), PLC, VAD/DTX, and the L4 voice pipeline. Fully config-driven — see `M.defaults`, `M.presets`, `M.register_codec`. |
