@@ -8,15 +8,11 @@ DeMoD DCF Acoustic Modem - Handshakeless Over-Air Communication
 Faust JIT compiler + real-time audio I/O for speaker-to-microphone
 frame transmission between two computers over open air.
 
-NON-CONFORMING to the wire quantum (Documentation/WIRE_QUANTUM_SPEC.md). This is the
-repo's only *live* audio path, but what it puts on air is its own frame, not a
-DeModFrame: a 15-byte header (type u8 | seq u32 | ts u64 | payload_len u16, see
-DCFFrame below) + N payload bytes, followed by a CRC-8 -- no 0xD3 sync, no version
-nibble, no CRC-16. Only the bit layer (preamble, 0x7E sync, CRC-8, postamble) is shared
-with acoustic_frame.py, so its frames are not certified and do not interoperate with
-the certified `afsk:` medium. Porting it to carry the 17-byte DeModFrame is deferred to
-v0.2; the port should target the certified `afsk_bits` bit-stream codec in
-python/MCP/mediumlab_core.py (Documentation/DCF_MEDIUM_SPEC.md, `afsk:`).
+CONFORMING to the wire quantum (Documentation/WIRE_QUANTUM_SPEC.md): what this modem
+puts on air is a real 17-byte DeModFrame, carried by the certified `afsk_bits` bit-stream
+codec (python/MCP/mediumlab_core.py, Documentation/DCF_MEDIUM_SPEC.md, `afsk:`).
+A message is carried as a sequence of 4-byte-payload DATA frames (the certified DCF-Text
+fragmentation lives at a higher layer; this demo carries raw payload quanta).
 
 Usage:
     python dcf_acoustic_modem.py tx "Hello from DCF"
@@ -41,7 +37,6 @@ import hashlib
 import math
 import os
 import platform
-import struct
 import subprocess
 import sys
 import tempfile
@@ -73,7 +68,6 @@ SAMPLES_PER_BIT = int(SAMPLE_RATE / BAUD_RATE)  # 160 at 48kHz/300bd
 # DCF frame geometry (S2)
 DCF_HEADER_SIZE = 17        # bytes
 DCF_MIN_PAYLOAD = 4         # bytes
-
 # Modem framing
 PREAMBLE_BITS   = 80        # alternating 01 pattern for clock recovery (~267ms)
 SYNC_WORD       = 0x7E      # frame delimiter
@@ -113,77 +107,91 @@ C_BG     = "\033[48;5;234m"
 # DCF Frame Encoding / Decoding (S2)
 # ═══════════════════════════════════════════════════════════════════════════════
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "MCP"))
+from wirelab_core import encode as _wire_encode, decode as _wire_decode  # noqa: E402
+
+
 class DCFFrame:
     """
-    Acoustic-modem frame (NON-CONFORMING -- not the 17-byte DeModFrame wire quantum):
-    15-byte header + N-byte payload, followed on air by a CRC-8.
+    Acoustic-modem frame: a real, certified 17-byte DeModFrame (Documentation/
+    WIRE_QUANTUM_SPEC.md). The on-air bit stream is the certified `afsk_bits` codec
+    (acoustic_frame.encode_bits: preamble | 0x7E | frame+crc8 | postamble), the same
+    one the numpy modem and the certified `afsk:` medium use.
 
-    Format (big-endian), as HEADER_FMT below actually packs it:
-        type(1) + sequence(4) + timestamp(8) + payload_len(2) + payload(N)
-
-    The header maps to Z/136Z (S8).
-    A 4-byte payload maps to Z/32Z (S7.4).
-    Together: F_{H x P} = F_H (x) F_P (tensor product decomposition).
+    A message longer than 4 bytes is carried as a run of DATA frames, 4 bytes each,
+    with the last frame zero-padded and a 1-byte length prefix in the first frame's
+    payload so the receiver knows the true message length.
     """
 
-    # Message types
-    TYPE_DATA      = 0x02
-    TYPE_HEARTBEAT = 0x01
-    TYPE_ACK       = 0x04
+    TYPE_DATA = 0
 
-    HEADER_FMT  = ">BIQH"   # type(1) + seq(4) + timestamp(8) + payload_len(2)
-    # Note: using 2-byte payload_len for acoustic efficiency (max 65535 bytes)
-    # Full DCF uses 4-byte payload_len; acoustic variant saves 2 bytes per frame
-    HEADER_SIZE = struct.calcsize(HEADER_FMT)  # 15 bytes for acoustic variant
-
-    def __init__(self, msg_type, sequence, payload):
+    def __init__(self, sequence, payload, msg_type=TYPE_DATA):
+        if len(payload) != 4:
+            raise ValueError("payload must be exactly 4 bytes")
         self.msg_type = msg_type
         self.sequence = sequence
-        self.timestamp = int(time.time() * 1_000_000)
-        self.payload = payload if isinstance(payload, bytes) else payload.encode("utf-8")
+        self.payload = bytes(payload)
 
     def encode(self):
-        """Serialize to bytes."""
-        header = struct.pack(
-            self.HEADER_FMT,
-            self.msg_type,
-            self.sequence & 0xFFFFFFFF,
-            self.timestamp,
-            len(self.payload) & 0xFFFF,
-        )
-        return header + self.payload
+        """Serialize to the 17-byte wire buffer."""
+        return _wire_encode(self.msg_type, self.sequence & 0xFFFF, 0x00A1, 0xFFFF,
+                            self.payload, 0)
 
     @classmethod
     def decode(cls, data):
         """Deserialize from bytes. Returns DCFFrame or None."""
-        if len(data) < cls.HEADER_SIZE:
+        try:
+            d = _wire_decode(bytes(data[:17]))
+        except ValueError:
             return None
-        msg_type, seq, ts, plen = struct.unpack(cls.HEADER_FMT, data[:cls.HEADER_SIZE])
-        payload = data[cls.HEADER_SIZE:cls.HEADER_SIZE + plen]
-        if len(payload) < plen:
-            return None
-        frame = cls(msg_type, seq, payload)
-        frame.timestamp = ts
-        return frame
+        f = cls(d["seq"], bytes.fromhex(d["payload"]), msg_type=d["frame_type"])
+        return f
 
     def __repr__(self):
         return (f"DCFFrame(type=0x{self.msg_type:02X}, seq={self.sequence}, "
                 f"payload={self.payload!r})")
 
-    @staticmethod
-    def crc8(data):
-        """CRC-8 for frame integrity: poly 0x31, init 0x00, MSB-first, non-reflected
-        (crc8("123456789") = 0xA2). Not CRC-8/MAXIM, which is the reflected form (0xA1)."""
-        crc = 0x00
-        for byte in data:
-            crc ^= byte
-            for _ in range(8):
-                if crc & 0x80:
-                    crc = (crc << 1) ^ 0x31
-                else:
-                    crc <<= 1
-                crc &= 0xFF
-        return crc
+
+def message_to_frames(message, first_seq=0):
+    """A UTF-8 message -> a list of DCFFrames (4 B of payload each). The first frame's
+    payload starts with a 1-byte total-length tag; message bytes fill the rest."""
+    data = message.encode("utf-8") if isinstance(message, str) else bytes(message)
+    if len(data) > 255 * 4 + 3:
+        raise ValueError("message too long for the demo (max 1023 bytes)")
+    body = bytes([len(data) & 0xFF]) + data
+    body += b"\x00" * ((-len(body)) % 4)
+    frames = []
+    for i in range(0, len(body), 4):
+        frames.append(DCFFrame(first_seq + i // 4, body[i:i + 4]))
+    return frames
+
+
+def frames_to_message(frames):
+    """Reassembled DCFFrames (ordered by seq) -> the message bytes, or None."""
+    if not frames:
+        return None
+    body = b"".join(f.payload for f in sorted(frames, key=lambda f: f.sequence))
+    n = body[0] if body else 0
+    if n == 0 or len(body) < 1 + n:
+        return None
+    return body[1:1 + n]
+
+
+def encode_frame_bits(frame):
+    """
+    Encode a DCFFrame into the on-air bit sequence:
+        [preamble] [sync] [frame_data] [crc] [postamble]
+
+    Delegates to the shared acoustic_frame.encode_bits so this is byte-identical to what
+    the numpy modem (acoustic.py) puts on air — that is what makes the two interoperable.
+    """
+    return _af.encode_bits(frame.encode(), fec_mode=False, preamble_bits=PREAMBLE_BITS)
+
+
+def decode_frame_bits(bits):
+    """On-air bits -> DCFFrame or None, via the shared acoustic_frame codec."""
+    out = _af.decode_bits(bits, fec_mode=False, msglen=17)
+    return DCFFrame.decode(out[0]) if out else None
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -208,17 +216,6 @@ def bits_to_bytes(bits):
             byte = (byte << 1) | (bits[i + j] & 1)
         result.append(byte)
     return bytes(result)
-
-
-def encode_frame_bits(frame):
-    """
-    Encode a DCF frame into the on-air bit sequence:
-        [preamble] [sync] [frame_data] [crc] [postamble]
-
-    Delegates to the shared acoustic_frame.encode_bits so this is byte-identical to what
-    the numpy modem (acoustic.py) puts on air — that is what makes the two interoperable.
-    """
-    return _af.encode_bits(frame.encode(), fec_mode=False, preamble_bits=PREAMBLE_BITS)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -288,13 +285,14 @@ class AcousticModem:
     # ── TX ──────────────────────────────────────────────────────────────────
 
     def transmit(self, message, repeat=3):
-        """Encode and transmit a message as a DCF frame."""
-        # Build DCF frame
-        frame = DCFFrame(DCFFrame.TYPE_DATA, self.sequence, message)
-        self.sequence += 1
+        """Encode and transmit a message as a sequence of DeModFrames."""
+        frames = message_to_frames(message, self.sequence)
+        self.sequence = (self.sequence + len(frames)) & 0xFFFF
 
-        # Encode to bit sequence
-        bits = encode_frame_bits(frame)
+        # Encode to bit sequence (one burst per frame, back to back)
+        bits = []
+        for fr in frames:
+            bits.extend(encode_frame_bits(fr))
 
         # Build full TX sequence: [silence] [frame x repeat] [silence]
         silence_bits = [2] * 30  # bit value 2 = silence in Faust
@@ -310,17 +308,13 @@ class AcousticModem:
         self.tx_done.clear()
         self.tx_repeat = repeat
 
-        frame_bytes = frame.encode()
         total_bits = len(bits)
         duration = (len(self.tx_bits) * SAMPLES_PER_BIT) / SAMPLE_RATE
 
         print(f"{C_CYAN}[TX]{C_RESET} Frame assembled:")
         print(f"     Message:  \"{message}\"")
-        print(f"     Type:     0x{frame.msg_type:02X} (DATA)")
-        print(f"     Sequence: {frame.sequence}")
-        print(f"     Header:   {DCFFrame.HEADER_SIZE} bytes -> Z/{DCFFrame.HEADER_SIZE * 8}Z")
-        print(f"     Payload:  {len(frame.payload)} bytes -> Z/{len(frame.payload) * 8}Z")
-        print(f"     CRC-8:    0x{DCFFrame.crc8(frame_bytes):02X}")
+        print(f"     Frames:   {len(frames)} x 17-byte DeModFrame (DATA)")
+        print(f"     Sequence: {frames[0].sequence}..{frames[-1].sequence}")
         print(f"     On-air:   {total_bits} bits x {repeat} repeats")
         print(f"     Duration: {duration:.1f}s at {BAUD_RATE} baud")
         print(f"     Carrier:  {MARK_FREQ:.0f} Hz mark / {SPACE_FREQ:.0f} Hz space")
@@ -411,46 +405,46 @@ class AcousticModem:
         outdata[:frames, 0] = audio_out
 
     def _try_decode(self):
-        """Attempt to decode a DCF frame from received bits."""
+        """Attempt to decode DeModFrames from received bits (every 0x7E-delimited burst)."""
         bits = self.rx_bits
-        if len(bits) < SYNC_BITS + DCFFrame.HEADER_SIZE * 8:
+        if len(bits) < SYNC_BITS + 17 * 8:
             return
 
-        # Search for sync word (0x7E = 01111110)
+        # Search for every sync word (0x7E = 01111110) in the buffer
         sync_pattern = bytes_to_bits(bytes([SYNC_WORD]))
-        sync_pos = -1
-        for i in range(len(bits) - SYNC_BITS):
-            if bits[i:i + SYNC_BITS] == sync_pattern:
-                sync_pos = i + SYNC_BITS
+        pos = 0
+        decoded_any = False
+        while True:
+            sync_pos = -1
+            for i in range(pos, len(bits) - SYNC_BITS):
+                if bits[i:i + SYNC_BITS] == sync_pattern:
+                    sync_pos = i + SYNC_BITS
+                    break
+            if sync_pos < 0:
                 break
+            frame_bits = bits[sync_pos:]
+            if len(frame_bits) < 17 * 8 + 8:  # +8 for the shared crc8 trailer
+                break
+            frame_bytes = bits_to_bytes(frame_bits)
+            if len(frame_bytes) < 17 + 1:
+                break
+            out = _af.decode_bits(bits[sync_pos - SYNC_BITS:], fec_mode=False, msglen=17)
+            if out:
+                frame = DCFFrame.decode(out[0])
+                if frame is not None:
+                    with self.rx_lock:
+                        self.rx_frames_decoded.append((frame, True))
+                        self.mon_frames_found += 1
+                    decoded_any = True
+            pos = sync_pos
 
-        if sync_pos < 0:
-            return
-
-        # Extract frame bytes after sync
-        frame_bits = bits[sync_pos:]
-        if len(frame_bits) < DCFFrame.HEADER_SIZE * 8 + 8:  # +8 for CRC
-            return
-
-        frame_bytes = bits_to_bytes(frame_bits)
-        if len(frame_bytes) < DCFFrame.HEADER_SIZE + 1:
-            return
-
-        # Decode frame
-        frame = DCFFrame.decode(frame_bytes)
-        if frame is None:
-            return
-
-        # Verify CRC
-        frame_data = frame.encode()
-        expected_crc = frame_bytes[len(frame_data)] if len(frame_bytes) > len(frame_data) else None
-        actual_crc = DCFFrame.crc8(frame_data)
-
-        crc_ok = expected_crc == actual_crc if expected_crc is not None else False
-
-        with self.rx_lock:
-            self.rx_frames_decoded.append((frame, crc_ok))
-            self.mon_frames_found += 1
+        if decoded_any:
+            with self.rx_lock:
+                frames = [f for f, _ in self.rx_frames_decoded]
+            msg = frames_to_message(frames)
+            if msg is not None:
+                print(f"\n{C_GREEN}[RX]{C_RESET} Message: \"{msg.decode('utf-8', 'replace')}\"")
+            self.rx_frames_decoded = [(f, ok) for f, ok in self.rx_frames_decoded][-32:]
 
     # ── Main Loop ──────────────────────────────────────────────────────────
 
@@ -530,9 +524,11 @@ class AcousticModem:
         print(f"  Proves: |F{{T_a f}}|^2 = |F{{f}}|^2 (S4.3)\n")
 
         # Prepare TX
-        frame = DCFFrame(DCFFrame.TYPE_DATA, self.sequence, message)
-        self.sequence += 1
-        bits = encode_frame_bits(frame)
+        frames = message_to_frames(message, self.sequence)
+        self.sequence = (self.sequence + len(frames)) & 0xFFFF
+        bits = []
+        for fr in frames:
+            bits.extend(encode_frame_bits(fr))
 
         silence_bits = [2] * 50
         self.tx_bits = []
@@ -545,9 +541,8 @@ class AcousticModem:
         self.tx_sample_counter = 0
         self.tx_done.clear()
 
-        frame_bytes = frame.encode()
         print(f"  Message:  \"{message}\"")
-        print(f"  CRC-8:    0x{DCFFrame.crc8(frame_bytes):02X}")
+        print(f"  Frames:   {len(frames)} x 17-byte DeModFrame")
         print(f"  Bits:     {len(bits)} x {repeat} repeats")
         print(f"  Duration: {len(self.tx_bits) * SAMPLES_PER_BIT / SAMPLE_RATE:.1f}s\n")
 
@@ -622,9 +617,9 @@ class AcousticModem:
             return
 
         recorded = np.concatenate(rx_recording)
-        self._analyze_loopback(recorded, frame)
+        self._analyze_loopback(recorded, message)
 
-    def _analyze_loopback(self, audio, original_frame):
+    def _analyze_loopback(self, audio, original_message):
         """
         Offline spectral analysis of loopback recording.
         Proves the handshakeless identity by showing:
@@ -728,36 +723,33 @@ class AcousticModem:
 
         # Search for sync word in demodulated bits
         sync_pattern = bytes_to_bits(bytes([SYNC_WORD]))
-        sync_found = False
-        for i in range(len(demod_bits) - len(sync_pattern)):
+        decoded_frames = []
+        i = 0
+        while i < len(demod_bits) - len(sync_pattern):
             if demod_bits[i:i + len(sync_pattern)] == sync_pattern:
-                frame_start = i + len(sync_pattern)
                 print(f"    Sync word found at bit {i}")
+                out = _af.decode_bits(demod_bits[i:], fec_mode=False, msglen=17)
+                if out:
+                    fr = DCFFrame.decode(out[0])
+                    if fr is not None:
+                        decoded_frames.append(fr)
+                i += len(sync_pattern)
+            else:
+                i += 1
 
-                # Extract frame bits
-                frame_bits = demod_bits[frame_start:]
-                if len(frame_bits) >= DCFFrame.HEADER_SIZE * 8:
-                    frame_bytes = bits_to_bytes(frame_bits)
-                    decoded = DCFFrame.decode(frame_bytes)
-                    if decoded:
-                        sync_found = True
-                        crc_data = decoded.encode()
-                        actual_crc = DCFFrame.crc8(crc_data)
-                        print(f"    {C_GREEN}FRAME DECODED:{C_RESET}")
-                        print(f"      Type:     0x{decoded.msg_type:02X}")
-                        print(f"      Sequence: {decoded.sequence}")
-                        print(f"      Payload:  {decoded.payload!r}")
-
-                        try:
-                            text = decoded.payload.decode("utf-8")
-                            print(f"      Message:  \"{text}\"")
-                            if text == original_frame.payload.decode("utf-8"):
-                                print(f"      {C_GREEN}{C_BOLD}MATCH - Message integrity verified{C_RESET}")
-                            else:
-                                print(f"      {C_YELLOW}MISMATCH - bit errors present{C_RESET}")
-                        except UnicodeDecodeError:
-                            print(f"      {C_YELLOW}Payload is not valid UTF-8{C_RESET}")
-                        break
+        if decoded_frames:
+            print(f"    {C_GREEN}FRAMES DECODED:{C_RESET} {len(decoded_frames)}")
+            text = frames_to_message(decoded_frames)
+            if text is not None:
+                print(f"      Message:  \"{text.decode('utf-8', 'replace')}\"")
+                if text == (original_message.encode("utf-8")
+                            if isinstance(original_message, str) else bytes(original_message)):
+                    print(f"      {C_GREEN}{C_BOLD}MATCH - Message integrity verified{C_RESET}")
+                else:
+                    print(f"      {C_YELLOW}MISMATCH - bit errors present{C_RESET}")
+            sync_found = True
+        else:
+            sync_found = False
 
         if not sync_found:
             print(f"    {C_YELLOW}Sync word not found in demodulated bits.{C_RESET}")
