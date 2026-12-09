@@ -24,6 +24,23 @@ HML="$ORG/punctim:${PUNCTIM_TAG:-latest}"
 fails=0; passes=0
 pass() { echo "  PASS  $*"; passes=$((passes + 1)); }
 fail() { echo "  FAIL  $*"; fails=$((fails + 1)); }
+# idcheck IMG GREP_PATTERN [IMAGE_ARGS...] — run a short-lived identity command in a
+# freshly-built image and grep its combined output. These `docker run`s are cold
+# (container/overlay setup + process start on a runner that just built+loaded the
+# image with --cores N --max-jobs 1), so a single transient empty output would
+# intermittently fail the whole nightly. Retry a few times and dump the captured
+# output on a real failure so the log is self-diagnosing.
+idcheck() {
+  local img="$1" pat="$2"; shift 2
+  local out rc i
+  for i in 1 2 3; do
+    out="$(docker run --rm "$img" "$@" 2>&1)" && rc=0 || rc=$?
+    if printf '%s' "$out" | grep -qiE "$pat"; then return 0; fi
+    [ "$i" -lt 3 ] && sleep 1
+  done
+  echo "    (rc=$rc after 3 tries) output: ${out:-<empty>}" >&2
+  return 1
+}
 cleanup() {
   docker rm -f go-hub rs-hub py-hub js-hub c-hub cpp-hub >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
@@ -33,20 +50,20 @@ trap cleanup EXIT
 cleanup; docker network create "$NET" >/dev/null; docker volume create "$MODEM_VOL" >/dev/null
 
 echo "== 1. identity / cross-cert matrix =="
-docker run --rm "$GO"  version 2>&1 | grep -q "dcfnode"         && pass "dcf-go"     || fail "dcf-go version"
-docker run --rm "$RS"  version 2>&1 | grep -qi "version"        && pass "dcf-rs"     || fail "dcf-rs version"
-docker run --rm "$C"   version 2>&1 | grep -qi "DeModFrame"     && pass "dcf-c"      || fail "dcf-c version"
-docker run --rm "$PY"  --help  2>&1 | grep -qiE "usage|recv"    && pass "dcf-python" || fail "dcf-python help"
-docker run --rm "$JS"  version 2>&1 | grep -qi "dcfnode(js)"    && pass "dcf-nodejs" || fail "dcf-nodejs version"
-docker run --rm "$CPP" version 2>&1 | grep -qi "DCF C++ node" && pass "dcf-cpp" || fail "dcf-cpp version"
-docker run --rm "$HML" version 2>&1 | grep -q "2.2.0"          && pass "punctim (Lisp)" || fail "punctim version"
+idcheck "$GO"  "dcfnode"        version           && pass "dcf-go"     || fail "dcf-go version"
+idcheck "$RS"  "version"                           version           && pass "dcf-rs"     || fail "dcf-rs version"
+idcheck "$C"   "DeModFrame"                        version           && pass "dcf-c"      || fail "dcf-c version"
+idcheck "$PY"  "usage|recv"                        --help            && pass "dcf-python" || fail "dcf-python help"
+idcheck "$JS"  "dcfnode[(]js[)]"                   version           && pass "dcf-nodejs" || fail "dcf-nodejs version"
+idcheck "$CPP" "DCF C\\+\\+ node"                  version           && pass "dcf-cpp"    || fail "dcf-cpp version"
+idcheck "$HML" "2[.]2[.]0"                         version           && pass "punctim (Lisp)" || fail "punctim version"
 # Cross-cert: the Lisp node self-certifies the DeModFrame wire codec against the
 # same anchors as every other language (frame CRC 0xA963 roundtrip, etc.) — its
 # `test` suite must be green. Assert "no failures" rather than a hardcoded check
 # count: the count legitimately grows as the SDK gains tests (it went 16 -> 23
 # when the agent DSL landed), and pinning it turned suite *growth* into a red
 # interop run.
-docker run --rm "$HML" test 2>&1 | grep -qE "Fail: 0 \( *0%\)" && pass "punctim wire/adapter self-cert (green, agrees on DeModFrame)" || fail "punctim wire cert"
+idcheck "$HML" "Fail: 0 [(] *0%[)]"                test              && pass "punctim wire/adapter self-cert (green, agrees on DeModFrame)" || fail "punctim wire cert"
 
 echo "== 2. ProtoMessage/UDP mesh: dcf-go / dcf-rs / dcf-c =="
 docker run -d --name go-hub --network "$NET" "$GO" start --bind 0.0.0.0:7777 >/dev/null; sleep 1
