@@ -129,6 +129,16 @@ DCF_REMOTE_ENGINE
 
 ```{toctree}
 :hidden:
+:caption: Legacy design & export notes
+
+Specs/export_compliance
+Specs/briefing
+Specs/dcf_design_spec
+Specs/DCF-Documentation
+```
+
+```{toctree}
+:hidden:
 :caption: Project
 
 DCF_CODE_REVIEW

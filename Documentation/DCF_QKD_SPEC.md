@@ -100,7 +100,9 @@ descriptor is non-conforming and will fail the vectors.
 There are consequently **no descriptor flags**. A beacon is a bare statement of
 fact — *this key_ID is now available to you* — and needs no delivery-behaviour
 hints. A future extension must not steal fragment bits for flags; it should use a
-separate `dst` channel or an epoch subrange.
+separate `dst` channel or an epoch subrange. This is a **design guardrail, not a
+reserved mechanism**: no extension is defined, and an implementation that adds
+in-band flags instead of using a separate channel or epoch range is non-conforming.
 
 ### The epoch field
 

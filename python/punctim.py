@@ -236,13 +236,9 @@ def cmd_certify(a):
     return EXIT_OK
 
 
-# ── sim (WP-Sim plugs in as dcf.sim.main(argv)) ───────────────────────────────
+# ── sim ────────────────────────────────────────────────────────────────────────
 def cmd_sim(argv):
-    try:
-        from dcf.sim import main as sim_main
-    except ImportError:
-        print("sim: not yet implemented (WP-Sim)", file=sys.stderr)
-        return EXIT_USAGE
+    from dcf.sim import main as sim_main
     return sim_main(argv)
 
 
@@ -296,7 +292,7 @@ def _parser():
                                                     "(default: $PUNCTIM_VECTORS or Documentation/)")
     c.add_argument("--family", nargs="+", metavar="NAME")
 
-    sub.add_parser("sim", help="size the hardware a system needs (WP-Sim)", add_help=False)
+    sub.add_parser("sim", help="size the hardware a system needs", add_help=False)
     sub.add_parser("mc", help="bridge a Minecraft world's DeModFrame register to UDP peers",
                    add_help=False)
     return ap

@@ -23,7 +23,8 @@ myst_heading_anchors = 3
 templates_path = ["_templates"]
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "install_deps_README.markdown"]
+source_suffix = {".rst": "restructuredtext", ".md": "markdown", ".markdown": "markdown"}
 suppress_warnings = ["myst.header", "myst.xref_missing", "toc.not_readable"]
 
 # ── Stage external markdown (repo root + matrix-bridge) into _include/ so the

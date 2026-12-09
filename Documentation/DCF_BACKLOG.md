@@ -42,4 +42,4 @@ Specifics and line references live in [`DCF_CODE_REVIEW.md`](DCF_CODE_REVIEW.md)
 
 - Make `.github/workflows/wire-certify.yml` a **required status check** on `main` (a GitHub
   branch-protection setting, not a file change).
-- Keep `.github/LOCAL_CI_RESULTS.md` refreshed at HEAD via `make ci-local` after cert changes.
+- Keep `.github/LOCAL_CI_RESULTS.md` refreshed at HEAD after cert changes: plain `make ci-local` verifies, while `CI_LOCAL_REPORT=1 make ci-local` appends the dated report.

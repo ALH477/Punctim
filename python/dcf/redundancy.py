@@ -5,7 +5,6 @@
 import asyncio
 import time
 import networkx as nx
-from .utils import parse_peer
 
 class Redundancy:
     def __init__(self, peers, threshold=50, net=None):

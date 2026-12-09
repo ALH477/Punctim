@@ -10,10 +10,16 @@ from typing import Any, Dict, List, Tuple, Optional
 
 from .networking import Networking
 from .serialization import build_message
-from .utils import parse_peer
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
+
+
+def _parse_peer(peer_str):
+    parts = peer_str.split(":")
+    if len(parts) != 2:
+        raise ValueError(f"Invalid peer: {peer_str}")
+    return parts[0], parts[1]
 
 
 class DCFMaster:
@@ -32,7 +38,7 @@ class DCFMaster:
         self.use_mock: bool = use_mock
         try:
             for peer in config.get("peers", []):
-                host, port = parse_peer(peer)
+                host, port = _parse_peer(peer)
                 self.clients[peer] = Networking("gRPC", host, int(port), "master")
             logger.info(f"Initialized DCFMaster with {len(self.clients)} peers")
         except ValueError as e:

@@ -1,15 +1,11 @@
-/* hydra_fec.h -- optional forward error correction.
+/* hydra_fec.h -- optional legacy forward error correction.
  *
- * Baseline scheme: repetition-3 with hard-decision majority vote. It is small,
- * provably correct, and gives real coding gain against random (AWGN-like) bit
- * errors -- enough to demonstrate the FEC hook end to end. It is NOT bandwidth
- * efficient (3x expansion) and does nothing for burst errors.
- *
- * Upgrade path (documented, not implemented here): replace these two functions
- * with a convolutional+Viterbi or Reed-Solomon codec (e.g. via an external
- * liquid-dsp / libcorrect dependency) and add a block interleaver in front to
- * spread fades. The frame layout in hydra_frame.c already isolates the coded
- * region (DCF payload + CRC bits), so swapping the codec touches only this file.
+ * This file implements the optional legacy `--rep3` mode: repetition-3 with
+ * hard-decision majority vote. It is small and gives real coding gain against
+ * random (AWGN-like) bit errors, but is not bandwidth efficient (3x expansion)
+ * and does nothing for burst errors. The default profiles use convolutional
+ * FEC with soft-decision Viterbi decoding and a block interleaver, implemented
+ * in hydra_conv.c / hydra_interleave.c.
  *
  * Bits are represented as one uint8_t per bit, value 0 or 1, MSB-first.
  */

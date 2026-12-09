@@ -729,11 +729,10 @@ Provides UDP control channel and TCP data streams for high-performance communica
      (/ 1000000000 internal-time-units-per-second)))
 
 (defmethod measure-rtt ((transport thunderbolt-transport) peer-address 
-                       &key (timeout 5.0) (payload-size 16))
-  "Measure round-trip time to peer by sending UDP ping and waiting for response.
-   Peer must echo packets with magic +rtt-ping-magic+ to +rtt-pong-magic+.
-   Returns RTT in seconds, or NIL on timeout."
-  (declare (ignore payload-size)) ; Fixed at 16 bytes for now
+                        &key (timeout 5.0))
+  "Measure round-trip time to peer by sending a 16-byte UDP ping and waiting for the echo.
+    Peer must echo packets with magic +rtt-ping-magic+ to +rtt-pong-magic+.
+    Returns RTT in seconds, or NIL on timeout."
   
   (with-slots (udp-sock if-index control-port) transport
     (multiple-value-bind (ip scope-id) 

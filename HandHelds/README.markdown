@@ -162,7 +162,7 @@ framework.add_middleware(|msg, dir| {
 
 - **Peers**: Max 4 (extendable to 8 with `U8` if RAM allows).
 - **Files**: 4KB limit (no chunking; add for larger assets).
-- **PSP Image Display**: Stubbed (needs `gu` texture rendering).
+- **PSP Image Display**: Basic GU texture path; full vertex/texture buffers and emulator validation are still needed.
 - **No Encryption**: None (per DCF; add via middleware if needed).
 
 ## Contributing
