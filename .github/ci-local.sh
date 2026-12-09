@@ -373,6 +373,7 @@ certify-lua() {
   elif have lua && lua -v 2>&1 | grep -q 'Lua 5\.4'; then LUA=lua
   elif [ "$HAVE_NIX" = 1 ]; then need lua lua5_4; LUA=lua
   else skip_job "no lua5.4 on host and no nix"; fi
+  step "Certify the Lua wire quantum against the 246-vector certificate"; "$LUA" lua/certify_wire.lua
   step "Certify the Lua DCF-Audio framework";         "$LUA" lua/selftest.lua
   step "Certify the Lua voice L3 + StreamDB history"; "$LUA" lua/selftest_voice.lua
   step "Certify the deployment profiles and link budget"

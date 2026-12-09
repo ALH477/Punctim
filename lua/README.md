@@ -27,6 +27,7 @@ from DeMoD LLC on request.
 | `dcf_talk.lua` | **headless end-to-end demo of the whole chat stack** — text, voice, transport, history, hub. Every number it prints is measured, not modelled. |
 | `dcf_jam.lua` | headless CLI demo: stream to a channel, watch a tuned peer receive and a mistuned peer reject |
 | `selftest.lua` | golden-vector + channel certification (`lua lua/selftest.lua`, exit 0/1) |
+| `certify_wire.lua` | wire-quantum certification against the full 246-vector `golden_vectors.json` certificate (109 encode-basis + 137 syndrome-basis + anchors), read as a file (`lua lua/certify_wire.lua`, exit 0/1) |
 
 ## Frequency rendezvous (handshakeless)
 
@@ -44,6 +45,7 @@ channel** (the frame `dst` field) and are immediately connected:
 lua lua/dcf_jam.lua --passphrase basement-jam --codec pcm --loss 0.05
 lua lua/dcf_jam.lua --freq 1420 --blocks 50
 lua lua/selftest.lua
+lua lua/certify_wire.lua
 ```
 
 ```lua
