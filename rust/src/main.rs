@@ -10,7 +10,7 @@
 
 use std::sync::{Arc, Mutex};
 use std::net::SocketAddr;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use clap::{Parser, Subcommand};
 use tonic::transport::Server;
@@ -565,18 +565,24 @@ async fn run_peer_discovery(node: Arc<DcfNode>) -> Result<()> {
                     if let Some(addr) = info.get_addresses().iter().next() {
                         let addr_str = addr.to_string();
                         let port = info.get_port();
-                        
-                        // Measure RTT (simple placeholder)
-                        let rtt = measure_rtt(&addr_str).await;
-                        
-                        if rtt < rtt_threshold as i64 {
-                            let peer_id = format!("discovered-{}", Uuid::new_v4());
-                            if let Err(e) = node.add_peer(&peer_id, &addr_str, port) {
-                                log::warn!("Failed to add discovered peer: {}", e);
-                            } else {
-                                log::info!("Discovered peer: {} at {}:{} (RTT: {}ms)", 
-                                          peer_id, addr_str, port, rtt);
-                            }
+
+                        // Probe RTT with a real PING over the node's own transport:
+                        // register first (send_ping needs the peer in the map), then
+                        // keep the peer only if it answers within the threshold.
+                        let peer_id = format!("discovered-{}", Uuid::new_v4());
+                        if let Err(e) = node.add_peer(&peer_id, &addr_str, port) {
+                            log::warn!("Failed to add discovered peer: {}", e);
+                            continue;
+                        }
+                        let rtt = probe_rtt(&node, &peer_id).await;
+                        let keep = rtt.map_or(false, |r| r < rtt_threshold as i64);
+                        if keep {
+                            log::info!("Discovered peer: {} at {}:{} (RTT: {}ms)",
+                                        peer_id, addr_str, port, rtt.unwrap_or(0));
+                        } else {
+                            let _ = node.remove_peer(&peer_id);
+                            log::debug!("Discovered {}:{} exceeded RTT threshold ({:?}ms)",
+                                        addr_str, port, rtt);
                         }
                     }
                 }
@@ -590,9 +596,22 @@ async fn run_peer_discovery(node: Arc<DcfNode>) -> Result<()> {
     Ok(())
 }
 
-async fn measure_rtt(_address: &str) -> i64 {
-    // Placeholder - real implementation would use TCP or ICMP ping
-    rand::random::<i64>().abs() % 100
+/// Measure a discovered peer's RTT with the node's own PING/PONG path (a real
+/// round trip over the configured transport, not a synthetic number).
+/// Returns None if the peer did not answer within the probe window.
+async fn probe_rtt(node: &Arc<DcfNode>, peer_id: &str) -> Option<i64> {
+    const PROBE_WINDOW: Duration = Duration::from_millis(500);
+    const PROBE_INTERVAL: Duration = Duration::from_millis(50);
+    node.send_ping(peer_id).ok()?;
+    let deadline = Instant::now() + PROBE_WINDOW;
+    while Instant::now() < deadline {
+        let rtt = node.peer_rtt_ms(peer_id);
+        if rtt > 0 {
+            return Some(rtt as i64);
+        }
+        tokio::time::sleep(PROBE_INTERVAL).await;
+    }
+    None
 }
 
 // ============================================================================
@@ -714,5 +733,43 @@ mod tests {
         
         node.remove_peer("test-peer").unwrap();
         assert_eq!(node.list_peers().len(), 0);
+    }
+
+    /// The discovery RTT probe must use the node's real PING/PONG path — a peer
+    /// that never answers is reported as unreachable (None), never a synthetic
+    /// number (the old `rand % 100` placeholder could admit a dead peer).
+    #[tokio::test]
+    async fn test_probe_rtt_unanswered_peer() {
+        let config = DcfConfig { udp_port: 0, ..DcfConfig::default() };
+        let node = Arc::new(DcfNode::new(config).unwrap());
+        node.add_peer("silent-peer", "127.0.0.1", 9).unwrap();  // port 9: nothing answers
+        let rtt = probe_rtt(&node, "silent-peer").await;
+        assert_eq!(rtt, None, "unanswered peer must not report an RTT");
+    }
+
+    #[tokio::test]
+    async fn test_probe_rtt_answered_peer() {
+        let config = DcfConfig { udp_port: 0, ..DcfConfig::default() };
+        let alice = Arc::new(DcfNode::new(DcfConfig { udp_port: 0, ..DcfConfig::default() }).unwrap());
+        let bob = Arc::new(DcfNode::new(config).unwrap());
+        alice.start().unwrap();
+        bob.start().unwrap();
+
+        // drive both receive loops (PONG processing needs them)
+        let h: Arc<dyn MessageHandler> = Arc::new(DefaultMessageHandler);
+        let a_rx = tokio::spawn(run_udp_receiver(alice.clone(), h.clone()));
+        let b_rx = tokio::spawn(run_udp_receiver(bob.clone(), h.clone()));
+
+        let bob_port = bob.local_port().unwrap();
+        let bob_id = format!("probe-{}", rand::random::<u32>() % 10000);
+        alice.add_peer(&bob_id, "127.0.0.1", bob_port).unwrap();
+        alice.send_ping(&bob_id).unwrap();
+
+        let rtt = probe_rtt(&alice, &bob_id).await;
+        alice.stop().unwrap();
+        bob.stop().unwrap();
+        a_rx.abort();
+        b_rx.abort();
+        assert!(rtt.is_some(), "answering peer must report an RTT");
     }
 }

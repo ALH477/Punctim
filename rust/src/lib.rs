@@ -403,6 +403,14 @@ impl UdpEndpoint {
         self.stats.read().clone()
     }
 
+    /// The actually-bound UDP port (differs from the configured value when the
+    /// node was bound to ephemeral port 0).
+    pub fn local_port(&self) -> Result<u16> {
+        self.socket.local_addr()
+            .map(|a| a.port())
+            .map_err(|e| DcfError::Network(format!("local_addr: {}", e)))
+    }
+
     pub fn is_running(&self) -> bool {
         self.running.load(Ordering::SeqCst)
     }
@@ -624,6 +632,15 @@ impl DcfNode {
         &self.config
     }
 
+    /// The actually-bound UDP port (differs from the configured value when the
+    /// node was bound to ephemeral port 0).
+    pub fn local_port(&self) -> Result<u16> {
+        self.udp_endpoint
+            .as_ref()
+            .ok_or_else(|| DcfError::NotInitialized("UDP endpoint not initialized".to_string()))?
+            .local_port()
+    }
+
     fn next_sequence(&self) -> u32 {
         self.sequence_counter.fetch_add(1, Ordering::SeqCst)
     }
@@ -693,7 +710,7 @@ impl DcfNode {
 
     /// Smoothed per-peer RTT in whole milliseconds (0 if unknown). Used by the mesh
     /// runtime for REPORT weights and status-line grouping.
-    pub(crate) fn peer_rtt_ms(&self, id: &str) -> i32 {
+    pub fn peer_rtt_ms(&self, id: &str) -> i32 {
         match self.per_peer_stats.read().get(id) {
             Some(s) if s.avg_rtt > 0.0 => (s.avg_rtt + 0.5) as i32,
             _ => 0,

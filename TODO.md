@@ -135,10 +135,16 @@ Code that exists but is a placeholder, mock, or no-op.
   `set_log_level`, `load_plugin` all short-circuit through `use_mock`
   ("mock if not implemented", "mock for now"). Wire to the real node/runtime.
   — `python/dcf/master.py:143-322`.
-- [ ] **[S] STUB — Rust mDNS RTT measured by a random placeholder.**
+- [x] **[S] STUB — Rust mDNS RTT measured by a random placeholder.**
   `measure_rtt()` returns `rand::random::<i64>().abs() % 100`
   ("Placeholder — real implementation would use TCP or ICMP ping").
   — `rust/src/main.rs:594` (+ `main.rs:569`).
+  **DONE 2026-12-09** — discovery now probes RTT with the node's **own**
+  PING/PONG path: register the peer, send a real PING, poll the smoothed
+  per-peer RTT (500 ms window), and keep the peer only if it answers within
+  `group_rtt_threshold` (removing it otherwise). `DcfNode::local_port()` /
+  `UdpEndpoint::local_port()` added (needed for ephemeral-port tests).
+  Pinned by `test_probe_rtt_{answered,unanswered}_peer`.
 - [ ] **[M] STUB — matrix-bridge `a2a doctor` / `a2a init` are Phase-5 placeholders.**
   `_stub()` prints "is not implemented yet", exits 2. — `matrix-bridge/a2a.py:43-64`.
 - [x] **[S] STUB — matrix-bridge MCP live HTTP smoke test is a placeholder.**
