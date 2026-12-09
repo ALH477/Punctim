@@ -278,7 +278,7 @@ now interoperates with the numpy modem and the certified `afsk:` medium. *Resolv
 
 **R8. Dead `DCF_MODEM_AUDIO` option — removed in this pass.** `option(DCF_MODEM_AUDIO …)` in
 `C_SDK/CMakeLists.txt` was consumed by nothing (no `if()`, no `#ifdef` anywhere) and no
-PortAudio/ALSA backend exists. `DCF_MODEM_SPEC.md`, the README and CLAUDE.md now say the
+PortAudio/ALSA backend exists. `DCF_MODEM_SPEC.md`, the README and DEV.md now say the
 C modem has no live-audio path.
 
 **R9. HydraModem `aux_cable` comment — corrected in this pass.** `hydramodem/src/hydra_profile.c` called
@@ -294,7 +294,7 @@ runs in CI — no job builds or tests it (`nix build .#dcf-cpp-gns` builds only;
 DCF_TALK_SPEC.md — now `DCF_FIELD_USE.md` / `SUPERPACK_SPEC.md` / `DCF_FEC_SPEC.md`.
 `MineCraft/` now states that the datapack is a demonstration emitting no `0xD3` sync /
 CRC-16 — non-conforming and uncertified. `Documentation/index.md` now lists every spec, and the legacy `Documentation/Specs/*.markdown` set
-(including `export_compliance.markdown`, which CLAUDE.md cites as normative) is indexed under
+(including `export_compliance.markdown`, which DEV.md cites as normative) is indexed under
 "Legacy design & export notes" (with `.markdown` registered as a MyST source suffix in `conf.py`).
 
 **Found by `punctim sim`** (2026-09-24):

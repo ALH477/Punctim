@@ -1,7 +1,7 @@
 # Contributing to Punctim / DCF
 
 Thanks for helping build the DeMoD Communication Framework. This is the **human**
-companion to [`CLAUDE.md`](CLAUDE.md); read [`ARCHITECTURE.md`](ARCHITECTURE.md)
+companion to [`DEV.md`](DEV.md); read [`ARCHITECTURE.md`](ARCHITECTURE.md)
 for the repo map and [`Documentation/DCF_CODE_REVIEW.md`](Documentation/DCF_CODE_REVIEW.md)
 for frank, module-by-module status before trusting any module's surface area.
 

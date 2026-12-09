@@ -5,7 +5,7 @@ repo, assembled by sweeping for code markers (`TODO`/`FIXME`/stubs), spec
 deferrals (`Deferred to v0.2`, `Phase N`, `future`, `out of scope`), the
 module-by-module status in `Documentation/DCF_CODE_REVIEW.md`, and the curated
 `Documentation/DCF_BACKLOG.md`. Re-generate / re-validate when a codec or a
-spec changes (see CLAUDE.md conventions).
+spec changes (see DEV.md conventions).
 
 ## Legend
 
@@ -345,7 +345,7 @@ other matrix is partial by design.)
   **PARTLY 2026-12-09** — **Perl** added (`perl/lib/DCF/Text.pm` + `t/text.t`,
   1197 assertions against `text_vectors.json`). Kotlin/Swift/Haskell/Lisp
   remain open.
-- [x] **[M] PORT — Lisp SuperPack.** CLAUDE.md lists SuperPack as certified in
+- [x] **[M] PORT — Lisp SuperPack.** DEV.md lists SuperPack as certified in
   Lisp, but `lisp/src/` carries only `wire.lisp` + `fec.lisp`; no SuperPack
   module present. — `lisp/src/`.
   **DONE 2026-12-09 (stale entry — it already existed, now strengthened)** —
@@ -433,7 +433,7 @@ The largest single cluster. Public headers promise ~2× what the build ships
   the report itself is still stale and needs a fresh `CI_LOCAL_REPORT=1` run.
 - [x] **[S] BUILD — index the legacy `Documentation/Specs/*.markdown` set** in
   `Documentation/index.md` (incl. `export_compliance.markdown`, cited normative
-  by CLAUDE.md but unindexed). — `DCF_CODE_REVIEW.md` R10.
+  by DEV.md but unindexed). — `DCF_CODE_REVIEW.md` R10.
   **DONE 2026-12-09** — indexed under "Legacy design & export notes";
   `.markdown` registered as a MyST source suffix in `conf.py`.
 - [x] **[S] BUILD — remove the orphaned `GUI/MCP/__pycache__/wirelab_core.cpython-313.pyc`**

@@ -70,7 +70,7 @@ MIN_LIVE_VOICE_BPS = 2 * FRAME_LEN * 50 * 8              # 13600
 HW_CLASSES = {
     "mcu": (0, "datagram medium, no DSP: any microcontroller with a NIC / IP stack"),
     "sbc-1core": (1, "HydraModem runs real-time on one StarFive JH7110 U74 core at 1000 baud "
-                     "per channel (CLAUDE.md, HydraModem); a gateway decoding N FDMA channels "
+                     "per channel (DEV.md, HydraModem); a gateway decoding N FDMA channels "
                      "needs N cores"),
     "desktop": (2, "numpy AFSK / SDR front end / multi-decoder: a desktop- or laptop-class "
                    "host"),
