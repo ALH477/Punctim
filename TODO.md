@@ -145,8 +145,15 @@ Code that exists but is a placeholder, mock, or no-op.
   `group_rtt_threshold` (removing it otherwise). `DcfNode::local_port()` /
   `UdpEndpoint::local_port()` added (needed for ephemeral-port tests).
   Pinned by `test_probe_rtt_{answered,unanswered}_peer`.
-- [ ] **[M] STUB — matrix-bridge `a2a doctor` / `a2a init` are Phase-5 placeholders.**
+- [x] **[M] STUB — matrix-bridge `a2a doctor` / `a2a init` are Phase-5 placeholders.**
   `_stub()` prints "is not implemented yet", exits 2. — `matrix-bridge/a2a.py:43-64`.
+  **DONE 2026-12-09** — implemented in the new `matrix-bridge/a2a_admin.py`:
+  `doctor` runs real diagnostics (python/codec/bridge modules, optional MCP,
+  UDP bind, `DCF_PEERS` syntax+reachability, channel) with `--json` and
+  `--only`, exit 0/1; `init` scaffolds a config through the existing
+  generator (valid `mcpServers` JSON, `--pair`, no-clobber, `--force`).
+  Also fixed `a2a_cli`'s eager `int(DCF_AGENT_UDP_PORT)` at import time
+  (crashed `a2a.py` on a bad env var). 8 tests in `test_a2a_admin.py`.
 - [x] **[S] STUB — matrix-bridge MCP live HTTP smoke test is a placeholder.**
   Only asserts import; no subprocess bind + initialize.
   — `matrix-bridge/tests/test_mesh_http.py:43`.

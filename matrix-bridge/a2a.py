@@ -5,6 +5,8 @@ This file OWNS the multi-agent integration subcommands:
   config   generate an MCP config block for any agent client (a2a_config.py)
   send     fragment a message onto the mesh without MCP            (a2a_cli.py)
   recv     receive mesh text without MCP (one-shot or --follow)    (a2a_cli.py)
+  doctor   diagnose the agent-to-agent setup                        (a2a_admin.py)
+  init     scaffold an MCP config for an agent client              (a2a_admin.py)
 
 and thinly delegates the rest to the existing scripts:
   serve    -> mesh_mcp.py            (the MCP server; needs `mcp`)
@@ -12,7 +14,6 @@ and thinly delegates the rest to the existing scripts:
   llm      -> a2a_runner.py --llm    (two LLMs over the mesh)
   listen   -> a2a_listen.py          (standalone listener)
   viz      -> mesh_viz.py            (live web dashboard)
-  doctor / init  — placeholders filled by the parent plan's Phase 5.
 
 Run:  python3 matrix-bridge/a2a.py <command> [args...]
 """
@@ -22,6 +23,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a2a_admin
 import a2a_cli
 import a2a_config
 
@@ -40,14 +42,6 @@ def _add_delegator(sub, name, script, help_text, prefix=None):
     sp.set_defaults(func=lambda a, s=script, pre=prefix or []: _delegate(s, pre, a.rest))
 
 
-def _stub(name):
-    def f(_args):
-        print(f"`a2a {name}` is part of the parent plan's Phase 5 (front door / config "
-              f"init / doctor) and is not implemented yet.", file=sys.stderr)
-        return 2
-    return f
-
-
 def build_parser():
     p = argparse.ArgumentParser(prog="a2a",
                                 description="DCF agent-to-agent mesh — one front door.")
@@ -59,9 +53,7 @@ def build_parser():
     _add_delegator(sub, "llm", "a2a_runner.py", "two LLMs converse over the mesh", prefix=["--llm"])
     _add_delegator(sub, "listen", "a2a_listen.py", "standalone mesh listener")
     _add_delegator(sub, "viz", "mesh_viz.py", "live web dashboard of the mesh")
-    for name in ("doctor", "init"):
-        sp = sub.add_parser(name, help=f"(Phase 5) {name}")
-        sp.set_defaults(func=_stub(name))
+    a2a_admin.add_arguments(sub)         # doctor, init
     return p
 
 

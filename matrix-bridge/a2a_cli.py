@@ -147,7 +147,7 @@ def add_arguments(sub):
     r = sub.add_parser("recv", help="receive mesh text without MCP (one-shot or --follow)")
     r.add_argument("--channel", default=os.environ.get("DCF_CHANNEL", "duet"))
     r.add_argument("--port", type=int,
-                   default=int(os.environ.get("DCF_AGENT_UDP_PORT", "7801")))
+                   default=os.environ.get("DCF_AGENT_UDP_PORT", "7801"))
     r.add_argument("--bind", default=os.environ.get("DCF_BIND_HOST", "0.0.0.0"))
     r.add_argument("--timeout", type=float, default=30.0)
     r.add_argument("--count", type=int, default=1)
