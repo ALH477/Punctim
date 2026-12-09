@@ -192,13 +192,16 @@ track record; `make ci-local` and `.github/LOCAL_CI_RESULTS.md` remain the local
 certification path. New jobs this pass: `certify-medium` and `io-matrix`. *Resolved
 2026-09-25.*
 
-**R2. Lua never checks the 246 golden vectors.** `GUI/wirelab.lua` self-certifies on load
+**R2. Lua never checks the 246 golden vectors — FIXED 2026-12-09.** `GUI/wirelab.lua` self-certifies on load
 against its own anchors only — `crc16("123456789") = 0x29B1` and one example frame ending
 `…CDA963` — and names `golden_vectors.json` only in a comment; `lua/selftest.lua` checks
-embedded audio example frames plus the same anchor. Nothing in `lua/` or `GUI/` reads the
-JSON, so the README tier table's "each certifying all 246 vectors" overstated Lua
-(corrected there). Fix: a Lua wire cert that parses the JSON, as `lisp/src/wire.lisp`
-does for Lisp. *Open.*
+embedded audio example frames plus the same anchor. Nothing in `lua/` or `GUI/` used to read the
+JSON. **`lua/certify_wire.lua`** now parses the certificate file (stdlib-only JSON reader, like
+`lisp/src/wire.lisp`) and certifies `dcf_audio.lua`'s `encode`/`decode`/`crc16` against all
+**109 encode-basis + 137 syndrome-basis** vectors + the CRC anchors, plus explicit
+version-nibble-gate and reserved-type pass-through pins. Mutation-tested: a wrong CRC poly
+and a removed version gate both fail the cert (exit 1). Wired into `certify-lua` (hosted CI
++ `ci-local.sh`). *Resolved.*
 
 **R3. The generated C headers for text / SSTV / snake omit the largest cases.** The generated
 headers bound a case to `payload[128]` and `frames[33][17]`, so the C certs never see the
@@ -207,7 +210,14 @@ multi-frame rails: `codec/text_vectors.gen.h` carries **7 of 9** framing cases i
 (omits 257, 5000 and the 8188 B max), `codec/snake_vectors.gen.h` **6 of 10** (omits 784,
 1328, 2048 and the 8188 B max); reassembly is complete (4/4 each). The C tests admit it
 ("the 4092 B rail is certified by Python + Rust"), but "certified across C/Rust/Python"
-holds for C only up to 124 B. Fix: emit the large cases as per-case arrays. *Open.*
+holds for C only up to 124 B. **Fixed 2026-12-09:** the three generators now emit every
+framing case at its exact size — per-case static `payload`/`frames` arrays behind pointers
+(`const uint8_t *payload; const uint8_t (*frames)[17]; uint16_t n_frames`) — so the C certs
+run **text 9/9, sstv 9/9, snake 10/10** framing cases (was 7/9, 6/9, 6/10). `n_frames` widened
+to `uint16_t` (the 4092 B rail is 1024 frames). The C cert tests allocate the frame buffer
+with `malloc(DCF_*_MAX_FRAMES)` instead of a 64-frame stack array. The JSON certificates
+and their `python/MCP/` copies are byte-unchanged — this closes a C-coverage gap, not a wire
+change. *Resolved.*
 
 **R4. SuperPack `unpack` type/version-nibble divergence — fixed in this pass (`43bebe0`).**
 The wire gate is sync + version nibble 1 + CRC; the type nibble is not gated (the
@@ -220,42 +230,51 @@ version nibble; it now re-checks each rebuilt core with `dcf_superpack_core`. Pi
 medium certificate (156 → 162 cases): `udp_bare` `lone_type8` / `pair_type4_type15`,
 `l2eth` `three_frames_with_type8`, and reserved-type cases in stream / hex / udp_proto.
 
-**R5. SuperPack `unpack` elsewhere (read-only audit; not fixed, no local toolchain).**
-(a) Haskell `haskell/src/DCF/Transport/SuperPack.hs::unpackSuper` re-checks with
+**R5. SuperPack `unpack` elsewhere — (a) and (b) fixed 2026-12-09; (c) verified conforming.**
+(a) Haskell `haskell/src/DCF/Transport/SuperPack.hs::unpackSuper` re-checked with
 `decodeFrame`, whose `nibbleToFrameType` rejects types 4–15 and which never checks the
-version nibble — so `packSuper` (type-agnostic `frameCore`) then `unpackSuper` fails for a
-reserved-type frame. Fix: re-check with `frameCore`. *Open.* (b) Lua
-`lua/dcf_superpack.lua::M.unpack` does not re-check the rebuilt frames at all, so an inner
-version nibble ≠ 1 passes (the CRC is recomputed on rebuild; version edge case only).
-*Open.* (c) Lisp (`unpack-super` → `decode-frame`, `lisp/src/wire.lisp`), Kotlin
+version nibble — so `packSuper` (type-agnostic `frameCore`) then `unpackSuper` failed for a
+reserved-type frame. **Fixed:** `unpackSuper` now re-checks both rebuilt frames with the
+type-agnostic `frameCore` gate; `haskell/test/Certify.hs` pins the `pair_type4_type15`
+round-trip plus two bad-inner-version rejections. (b) Lua
+`lua/dcf_superpack.lua::M.unpack` did not re-check the rebuilt frames at all, so an inner
+version nibble ≠ 1 passed (the CRC is recomputed on rebuild). **Fixed:** `M.unpack` now
+re-checks both rebuilt frames with `frame_core`; the self-cert gained a reserved-type case.
+(c) Lisp (`unpack-super` → `decode-frame`, `lisp/src/wire.lisp`), Kotlin
 (`SuperPack.unpack` → `Frame.decode`) and Swift (`unpackSuper` → `decode`) check sync +
-version + CRC and ignore the type — matching Python.
+version + CRC and ignore the type — matching Python. *Resolved.*
 
-**R6. SDK frame decoders diverge from the wire gate (read-only; not fixed).** Rust
-`Frame::decode` (`codec/frame.rs`) rejects types 4–15 via `FrameType::from_nibble`, and
-neither it nor `Frame::is_valid` (length + sync + CRC; any type) checks the version
-nibble. C `dcf_frame_decode` / `dcf_frame_valid` (`codec/demod_frame.h`) check sync + CRC
-only and skip the version nibble. Any SDK path that inspects received frames through them
-drops reserved types (Rust) or accepts a wrong-version frame (Rust, C);
-`codec-wasm/src/lib.rs::decode_frame` inspects through `Frame::decode`, so the browser Wire
-inspector shows a valid type-4..15 frame as rejected. The desktop Tauri client has the same
-defect, not just the browser: `client/src-tauri/src/lib.rs:192` decodes via
-`dcf_wire_codec::Frame::decode`. Every Rust adapter reassembler inherits the same gap by
-inspecting through `Frame::decode` (`codec/src/{audio,text,sstv,game,snake,monitor,qkd}.rs`).
-A third divergent decoder, not listed above: Lisp `lisp/src/punctim.lisp:355-362` checks
-length + sync + CRC and **skips the version nibble** — the same defect as C. The medium
-codecs and every DCF-Medium `punctim` CLI apply the gate directly and are unaffected (the
-Lisp SDK's own binary is also named `punctim`, so read that as the five DCF-Medium CLIs
-specifically, not every binary of that name). *Open.*
+**R6. SDK frame decoders diverge from the wire gate — FIXED 2026-12-09.** Rust
+`Frame::decode` (`codec/frame.rs`) used to reject types 4–15 via `FrameType::from_nibble`, and
+neither it nor `Frame::is_valid` (length + sync + CRC; any type) checked the version
+nibble. C `dcf_frame_decode` / `dcf_frame_valid` (`codec/demod_frame.h`) checked sync + CRC
+only and skipped the version nibble. **Fixed in every divergent decoder, unifying on the
+medium gate (`0xD3` + version nibble 1 + CRC-16; the type nibble is NOT gated):**
+- Rust: `FrameType::Reserved(u8)` now carries any nibble 4..15 verbatim; `decode`/`is_valid`
+  gate the version nibble (`FrameError::BadVersion` replaces `UnknownType`). All 109
+  encode-basis vectors now decode **and round-trip** (previously 2 were "CRC-only").
+- C: `dcf_frame_decode` / `dcf_frame_valid` gate the version nibble (`DCF_FRAME_VERSION`);
+  `test_wire_certify.c` pins a bad-version rejection and reserved-type pass-through.
+- Haskell: `FrameType` gains `Reserved Word8`; `decodeFrame`/`isValidFrame` gate the version
+  nibble (`BadVersion` replaces `UnknownType`); `Certify.hs` round-trips the full encode basis.
+- HandHelds `core/src/wire.rs` (the `no_std` copy): same `Reserved(u8)` model + version gate.
+- Lisp `lisp/src/punctim.lisp`: `decode-dcf-frame`/`valid-dcf-frame-p` gate the version
+  nibble; `lisp/src/wire.lisp` was already conforming.
+Inherited by every Rust adapter reassembler (`codec/src/{audio,text,sstv,game,snake,monitor,qkd}.rs`),
+`codec-wasm` (browser Wire inspector), and the Tauri client — all now conform. *Resolved.*
 
-**R7. `python/modem/main.py` — the only live audio path — is non-conforming.** It sends its
-own frame: a 15-byte header (`>BIQH`: type u8, seq u32, ts u64, len u16) + N payload bytes
-+ CRC-8, with no `0xD3`, no version nibble, no CRC-16, through the shared
-`acoustic_frame.encode_bits` bit layer. Now labelled non-conforming in its docstrings; its
-`crc8` was also mislabelled "CRC-8/MAXIM" (it is the non-reflected poly-0x31 CRC, check
-`0xA2`; MAXIM is reflected, `0xA1`). The port to the 17-byte frame is deferred to v0.2 and
-should target the certified `afsk_bits` codec in `python/MCP/mediumlab_core.py`. *Open
-(port).*
+**R7. `python/modem/main.py` — the only live audio path — was non-conforming. FIXED
+2026-12-09.** It used to send its own frame: a 15-byte header (`>BIQH`: type u8, seq u32,
+ts u64, len u16) + N payload bytes + CRC-8, with no `0xD3`, no version nibble, no CRC-16,
+through the shared `acoustic_frame.encode_bits` bit layer. Its `crc8` was also mislabelled
+"CRC-8/MAXIM" (it is the non-reflected poly-0x31 CRC, check `0xA2`; MAXIM is reflected,
+`0xA1`). **Ported:** `main.py` now builds real certified 17-byte `DeModFrame`s
+(`wirelab_core.encode`, type `DATA`, `src 0x00A1`, broadcast `dst`) and carries them over
+the shared `acoustic_frame` bit layer — which is exactly the certified `afsk_bits` codec
+(`mediumlab_core.afsk_bits_encode(...) == acoustic_frame.encode_bits(...)`, verified).
+A message is carried as a run of 4-byte-payload frames with a 1-byte length tag; both TX and
+RX paths (`_try_decode`, loopback analysis) decode via the shared codec, so the Faust modem
+now interoperates with the numpy modem and the certified `afsk:` medium. *Resolved (ported).*
 
 **R8. Dead `DCF_MODEM_AUDIO` option — removed in this pass.** `option(DCF_MODEM_AUDIO …)` in
 `C_SDK/CMakeLists.txt` was consumed by nothing (no `if()`, no `#ifdef` anywhere) and no
@@ -274,25 +293,32 @@ runs in CI — no job builds or tests it (`nix build .#dcf-cpp-gns` builds only;
 `gns_loopback` ctest runs locally). `lua/dcf_transport.lua` pointed at a nonexistent
 DCF_TALK_SPEC.md — now `DCF_FIELD_USE.md` / `SUPERPACK_SPEC.md` / `DCF_FEC_SPEC.md`.
 `MineCraft/` now states that the datapack is a demonstration emitting no `0xD3` sync /
-CRC-16 — non-conforming and uncertified. `Documentation/index.md` now lists every spec,
-though the legacy `Documentation/Specs/*.markdown` set (including `export_compliance.markdown`,
-which CLAUDE.md cites as normative) is not in the index.
+CRC-16 — non-conforming and uncertified. `Documentation/index.md` now lists every spec, and the legacy `Documentation/Specs/*.markdown` set
+(including `export_compliance.markdown`, which CLAUDE.md cites as normative) is indexed under
+"Legacy design & export notes" (with `.markdown` registered as a MyST source suffix in `conf.py`).
 
 **Found by `punctim sim`** (2026-09-24):
 
-**R11. Pipe `lan` profile exceeds a 1500-B MTU.** `PROFILES["lan"]` in
-`python/dcf/pipe/protocol.py` is a 1400-B chunk, nparity 16, W 16. The DCF-FEC wrap makes
+**R11. Pipe `lan` profile exceeds a 1500-B MTU — FIXED.** `PROFILES["lan"]` in
+`python/dcf/pipe/protocol.py` was a 1400-B chunk, nparity 16, W 16. The DCF-FEC wrap made
 each chunk `feclab_core.encode_message(bytes(1400), 16)` = **1521 B**; + the 6-B data-lane
-header = **1527 B**; + 28 B IPv4/UDP = **1555 B** — so every `lan` chunk IP-fragments on UDP
-(max unfragmented payload 1472 B) and does not fit one raw `l2eth` frame at all. Suggested
-fix (not applied): `chunk_size` 1300 (→ 1419 + 6 = 1425 B), or nparity sized per block so
-the wrapped chunk ≤ 1472 B. *Open.*
+header = **1527 B**; + 28 B IPv4/UDP = **1555 B** — so every `lan` chunk IP-fragmented on UDP
+(max unfragmented payload 1472 B). Fixed: `chunk_size` is now **1300** (→ 1419 + 6 = 1425 B,
++ 28 = 1453 B, one unfragmented packet); `pipe_vectors.json` + its `python/MCP/` copy and
+both `pipe_vectors.gen.h` copies regenerated, with a regression test
+(`tests.test_pipe.TestHydraModemProfile.test_lan_datagram_fits_mtu`). *Resolved
+2026-12-09.*
 
-**R12. One SSTV image overflows the default outbound queue.** An 8188-B DCF-SSTV image is
+**R12. One SSTV image overflows the default outbound queue — FIXED.** An 8188-B DCF-SSTV image is
 1 + 2047 = **2048** `DATA` frames; `OutboundQueue` in `python/dcf/transport.py` (and
 `punctim io --queue`) defaults to **256**, so one un-paced send sheds frames on any medium
 slower than the producer. Senders must pace; `punctim sim` reports it as an EXACT burst row.
-*Open.*
+**Fixed 2026-12-09:** `Transport.send_all(frames)` applies backpressure — it blocks on a full
+queue instead of shedding (`OutboundQueue.put_wait`), so a large image crosses a slow medium
+losslessly while the default `send()` keeps its non-blocking shed-on-overflow contract.
+`python/dcf/sstv_demo.py` sends via `send_all`, and
+`tests.test_transport.TestTransports.test_send_all_backpressures_instead_of_shedding`
+pins a 2048-frame burst through an 8-slot queue with zero drops. *Resolved.*
 
 **R13. Verdict item 5's "GPL-3.0 stays scoped to the DOOM example only" did not hold —
 mostly fixed in this pass.** An exhaustive licence sweep (every flake `meta.license`, every
