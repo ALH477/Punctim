@@ -179,9 +179,16 @@ Code that exists but is a placeholder, mock, or no-op.
   async stubs stay `-1` (ENOSYS — the synchronous API is the supported path) but
   are now documented as such. Functional test covers config parse, quick-mode
   toggle, and the data path; existing `test_streamdb_regress` still passes.
-- [ ] **[S] STUB — Lisp QUIC transport plugin receive handler is a fixed-buffer placeholder.**
+- [x] **[S] STUB — Lisp QUIC transport plugin receive handler is a fixed-buffer placeholder.**
   Returns an unread 1024-byte buffer; "Simplified; use event loop in production".
   — `lisp/plugins/quic-transport.lisp:34-37`.
+  **DONE 2026-12-09** — `receive` now returns NIL ("no data this poll") instead
+  of a fabricated 1024-byte zero buffer, which the node would have treated as
+  received wire data (silent corruption — worse than a stub). Also fixed two
+  undefined `defcfun` calls (`lsquic_conn_get_rtt`, `lsquic_engine_close`) that
+  would have crashed `send`/`destroy`, and made the `liblsquic` load lazy so a
+  missing library doesn't break unrelated plugins. A real QUIC event loop
+  remains future work (documented in the plugin).
 - [x] **[S] STUB — `python/dcf/utils.py` is a one-helper stub module.**
   Just `parse_peer`; either grow the body it was scaffolded for or fold into
   the caller. — `python/dcf/utils.py` (9 lines).
