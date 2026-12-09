@@ -565,6 +565,18 @@ int streamdb_flush(StreamDB* db) {
     return success;
 }
 
+/* Set the background auto-flush interval (ms). Values <= 0 disable auto-flush;
+ * takes effect on the next background sweep. */
+void streamdb_set_flush_interval(StreamDB* db, int interval_ms) {
+    if (!db) return;
+    db->auto_flush_interval_ms = interval_ms;
+}
+
+/* Current background auto-flush interval (ms); 0 or negative = disabled. */
+int streamdb_get_flush_interval(const StreamDB* db) {
+    return db ? db->auto_flush_interval_ms : 0;
+}
+
 /* Background auto-flush thread */
 static void* auto_flush_thread(void* arg) {
     StreamDB* db = (StreamDB*)arg;

@@ -4,13 +4,21 @@
 #include <string.h>
 #include <uuid/uuid.h>  // For GUID generation
 
-/* Wrapper for streamdb_open_with_config */
-StreamDB* streamdb_open_with_config(const char* path, const void* config) {
-    // Parse config JSON for flush_interval_ms
-    // For now, use default 5000ms
+/* Wrapper for streamdb_open_with_config: config is a JSON object string (or NULL).
+ * Recognised key: "flush_interval_ms" (positive integer). Anything else, or a
+ * malformed value, falls back to the 5000 ms default. */
+StreamDB* streamdb_open_with_config(const char* path, const char* config) {
     int flush_ms = 5000;
-    
-    // TODO: Parse config if needed, extract flush interval
+    if (config) {
+        const char* p = strstr(config, "\"flush_interval_ms\"");
+        if (p) {
+            p = strchr(p + sizeof("\"flush_interval_ms\"") - 1, ':');
+            if (p) {
+                long v = strtol(p + 1, NULL, 10);
+                if (v > 0 && v <= 86400000) flush_ms = (int)v;
+            }
+        }
+    }
     return streamdb_init(path, flush_ms);
 }
 
@@ -71,18 +79,19 @@ char** streamdb_search(StreamDB* db, const char* prefix, size_t* count) {
     return paths;
 }
 
-/* Stub for quick mode (not supported in base StreamDB) */
+/* Quick mode: base StreamDB's only durability/latency knob is the flush
+ * interval, so "quick" shortens it (200 ms) and "durable" restores the default
+ * (5000 ms). Takes effect on the next background sweep; an explicit
+ * streamdb_flush() is unaffected. */
 void streamdb_set_quick_mode(StreamDB* db, int quick) {
-    // No-op: base StreamDB doesn't have quick mode
-    (void)db;
-    (void)quick;
+    streamdb_set_flush_interval(db, quick ? 200 : 5000);
 }
 
 /* Async stubs - not supported in base StreamDB */
-int streamdb_get_async(StreamDB* db, const char* path, 
+int streamdb_get_async(StreamDB* db, const char* path,
                        void* callback, void* user_data) {
-    // Not implemented in base StreamDB
-    return -1;  // Error
+    (void)db; (void)path; (void)callback; (void)user_data;
+    return -1;  /* ENOSYS: use the synchronous streamdb_get */
 }
 
 int streamdb_begin_async_transaction(StreamDB* db, void* callback, 

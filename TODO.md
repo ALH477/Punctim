@@ -169,9 +169,16 @@ Code that exists but is a placeholder, mock, or no-op.
   bounded wait (2 s deadline, 5 ms poll) for checked-out connections to be
   released, closing each as it lands; a stuck holder can no longer wedge
   the call. Pinned by `G1` in `test_regressions` (plain + ASan clean).
-- [ ] **[S] STUB — Lisp StreamDB wrapper ignores config / no quick-mode / no async.**
+- [x] **[S] STUB — Lisp StreamDB wrapper ignores config / no quick-mode / no async.**
   Hardcodes 5000 ms flush; quick-mode stub is a no-op; async stubs return -1.
   — `lisp/streamdb/libstreamdb_wrapper.c:13,74-95`, `.h:40-43`.
+  **DONE 2026-12-09** — `streamdb_open_with_config` now parses
+  `flush_interval_ms` from the config JSON (default 5000); quick mode is real
+  (quick = 200 ms flush, durable = 5000 ms) via the new
+  `streamdb_set_flush_interval`/`streamdb_get_flush_interval` library API;
+  async stubs stay `-1` (ENOSYS — the synchronous API is the supported path) but
+  are now documented as such. Functional test covers config parse, quick-mode
+  toggle, and the data path; existing `test_streamdb_regress` still passes.
 - [ ] **[S] STUB — Lisp QUIC transport plugin receive handler is a fixed-buffer placeholder.**
   Returns an unread 1024-byte buffer; "Simplified; use event loop in production".
   — `lisp/plugins/quic-transport.lisp:34-37`.

@@ -95,6 +95,13 @@ void streamdb_free_results(Result* results);
 /* Flush the database to file */
 int streamdb_flush(StreamDB* db);
 
+/* Set the background auto-flush interval (ms; <= 0 disables). Takes effect on
+ * the next background sweep — an explicit streamdb_flush() is unaffected. */
+void streamdb_set_flush_interval(StreamDB* db, int interval_ms);
+
+/* Current background auto-flush interval (ms); 0 or negative = disabled. */
+int streamdb_get_flush_interval(const StreamDB* db);
+
 /* Free the entire database */
 void streamdb_free(StreamDB* db);
 
