@@ -812,7 +812,38 @@ size_t dcf_connpool_close_peer(DCFConnPool* pool, const char* peer_id, bool grac
     
     dcf_rwlock_unlock(&pool->peers_lock);
     
-    (void)graceful; /* TODO: wait for active connections if graceful */
+    if (graceful) {
+        /* Bounded wait: give checked-out (active) connections at most GRACE_MS to be
+         * released back to the pool, closing each as it lands. We never block forever —
+         * a stuck holder must not wedge close_peer(). */
+        const uint64_t GRACE_MS = 2000;
+        uint64_t deadline = dcf_time_monotonic_ms() + GRACE_MS;
+        for (;;) {
+            dcf_rwlock_wrlock(&pool->peers_lock);
+            peer = find_peer(pool, peer_id);
+            if (!peer || peer->active_count == 0) {
+                dcf_rwlock_unlock(&pool->peers_lock);
+                break;
+            }
+            dcf_rwlock_unlock(&pool->peers_lock);
+            if (dcf_time_monotonic_ms() >= deadline) break;
+            dcf_sleep_ms(5);
+            /* close anything released meanwhile */
+            dcf_rwlock_wrlock(&pool->peers_lock);
+            peer = find_peer(pool, peer_id);
+            if (peer) {
+                while (peer->idle_head) {
+                    DCFPooledConn* conn = peer->idle_head;
+                    remove_from_idle(peer, conn);
+                    pool->total_connections--;
+                    pool->idle_connections--;
+                    destroy_connection(pool, conn);
+                    closed++;
+                }
+            }
+            dcf_rwlock_unlock(&pool->peers_lock);
+        }
+    }
     
     return closed;
 }

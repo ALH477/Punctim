@@ -336,6 +336,26 @@ their recorded syndrome. Returns (values encode-count syndrome-count) or signals
             (incf m)))
         (values n m)))))
 
+(defun certify-superpack (path)
+  "Certify the SuperPack container certificate at PATH: every case's `pack-super`
+equals the recorded container and `unpack-super` returns both frames. Returns the
+case count or signals."
+  (let* ((root (json-parse-file path))
+         (cases (jget root "cases")))
+    (let ((n 0))
+      (dolist (c cases)
+        (let* ((a (hex->bytes (jget c "a")))
+               (b (hex->bytes (jget c "b")))
+               (sp (hex->bytes (jget c "super"))))
+          (assert (= (length sp) +super-len+) () "superpack_vectors[~D]: bad length" n)
+          (assert (equalp (pack-super a b) sp) () "superpack_vectors[~D]: pack mismatch" n)
+          (assert (superpackp sp) () "superpack_vectors[~D]: not recognised" n)
+          (multiple-value-bind (ra rb) (unpack-super sp)
+            (assert (and (equalp ra a) (equalp rb b))
+                    () "superpack_vectors[~D]: unpack mismatch" n))
+          (incf n)))
+      n)))
+
 (defun %find-golden ()
   "Locate Documentation/golden_vectors.json from a few plausible CWDs."
   (dolist (p '("Documentation/golden_vectors.json"
@@ -344,15 +364,20 @@ their recorded syndrome. Returns (values encode-count syndrome-count) or signals
     (when (probe-file p) (return p))))
 
 ;; Self-certify on load (the certify-lisp CI just loads this file). If the
-;; golden certificate is reachable, certify all 246 vectors; otherwise fall
-;; back to the embedded anchors so the file still loads in isolation.
+;; golden certificate is reachable, certify all 246 vectors (and every SuperPack
+;; container case); otherwise fall back to the embedded anchors so the file still
+;; loads in isolation.
 (eval-when (:load-toplevel :execute)
   (handler-case
       (let ((golden (%find-golden)))
         (certify)
         (if golden
             (multiple-value-bind (e s) (certify-golden golden)
-              (format t "~&;; dcf-wire (lisp): CERTIFIED — ~D encode + ~D syndrome vectors, exampleFrame + SuperPack OK~%" e s))
+              (let ((sp-path (merge-pathnames "superpack_vectors.json" golden)))
+                (if (probe-file sp-path)
+                    (let ((n (certify-superpack sp-path)))
+                      (format t "~&;; dcf-wire (lisp): CERTIFIED — ~D encode + ~D syndrome vectors, ~D SuperPack cases, exampleFrame OK~%" e s n))
+                    (format t "~&;; dcf-wire (lisp): CERTIFIED — ~D encode + ~D syndrome vectors, exampleFrame + SuperPack OK (embedded subset)~%" e s))))
             (format t "~&;; dcf-wire (lisp): CERTIFIED (embedded anchors; golden_vectors.json not found) — crc16 #x29B1 / #x4EC3~%")))
     (error (e)
       (format *error-output* "~&;; dcf-wire (lisp): FAILED — ~A~%" e)

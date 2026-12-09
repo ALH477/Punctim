@@ -141,12 +141,21 @@ Code that exists but is a placeholder, mock, or no-op.
   — `rust/src/main.rs:594` (+ `main.rs:569`).
 - [ ] **[M] STUB — matrix-bridge `a2a doctor` / `a2a init` are Phase-5 placeholders.**
   `_stub()` prints "is not implemented yet", exits 2. — `matrix-bridge/a2a.py:43-64`.
-- [ ] **[S] STUB — matrix-bridge MCP live HTTP smoke test is a placeholder.**
+- [x] **[S] STUB — matrix-bridge MCP live HTTP smoke test is a placeholder.**
   Only asserts import; no subprocess bind + initialize.
   — `matrix-bridge/tests/test_mesh_http.py:43`.
-- [ ] **[S] STUB — C SDK connpool never waits on graceful destroy.**
+  **DONE 2026-12-09** — real subprocess smoke: bind + initialize + list_tools.
+  Found and fixed a real latent bug on the way: `mesh_mcp.py` called
+  `mcp.run_streamable_http()` / `mcp.run_stdio()`, which don't exist on
+  FastMCP 1.x (`mcp>=1.2` pinned) — it's `mcp.run(transport=...)`. The
+  server now starts and serves the streamable-HTTP transport.
+- [x] **[S] STUB — C SDK connpool never waits on graceful destroy.**
   `(void)graceful; /* TODO: wait for active connections if graceful */`.
   — `C_SDK/src/dcf_connpool.c:815`.
+  **DONE 2026-12-09** — `dcf_connpool_close_peer(graceful=true)` now does a
+  bounded wait (2 s deadline, 5 ms poll) for checked-out connections to be
+  released, closing each as it lands; a stuck holder can no longer wedge
+  the call. Pinned by `G1` in `test_regressions` (plain + ASan clean).
 - [ ] **[S] STUB — Lisp StreamDB wrapper ignores config / no quick-mode / no async.**
   Hardcodes 5000 ms flush; quick-mode stub is a no-op; async stubs return -1.
   — `lisp/streamdb/libstreamdb_wrapper.c:13,74-95`, `.h:40-43`.
@@ -293,9 +302,14 @@ other matrix is partial by design.)
   — `DCF_SSTV_SPEC.md`.
 - [ ] **[M] PORT — DCF-Text for Perl / Kotlin / Swift / Haskell / Lisp**
   (C/Rust/Python/Go/Node/Lua exist). — `DCF_TEXT_SPEC.md`.
-- [ ] **[M] PORT — Lisp SuperPack.** CLAUDE.md lists SuperPack as certified in
+- [x] **[M] PORT — Lisp SuperPack.** CLAUDE.md lists SuperPack as certified in
   Lisp, but `lisp/src/` carries only `wire.lisp` + `fec.lisp`; no SuperPack
   module present. — `lisp/src/`.
+  **DONE 2026-12-09 (stale entry — it already existed, now strengthened)** —
+  `pack-super`/`unpack-super`/`superpackp` already lived in
+  `lisp/src/wire.lisp` (the TODO's premise was wrong). It certified only an
+  embedded 3-case subset; `wire.lisp` now reads the full
+  `superpack_vectors.json` (7/7 cases) on load, mirroring `certify-golden`.
 - [ ] **[S] PORT — Go audio: Opus/PM synthesis.** Go has byte-certified L2
   framing + PM-param layout only; the codecs are absent (feature-gated in
   C/Rust). — `go/audio/audio.go:18,228`.

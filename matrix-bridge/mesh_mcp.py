@@ -181,7 +181,17 @@ def _run_remote(mode, host, port):
             import anyio
             return anyio.run(fn)
         sys.exit("SSE transport not available in this `mcp` version; use `http` (streamable).")
-    return mcp.run_streamable_http(port=port)
+    run = getattr(mcp, "run", None)
+    if run is not None:
+        try:
+            return run(transport="streamable-http")
+        except TypeError:
+            pass
+    fn = getattr(mcp, "run_streamable_http_async", None)
+    if fn is not None:
+        import anyio
+        return anyio.run(fn)
+    sys.exit("streamable-http transport not available in this `mcp` version.")
 
 
 if __name__ == "__main__":
@@ -192,4 +202,4 @@ if __name__ == "__main__":
         _run_remote(mode, a2a_endpoint.resolve_http_host(os.environ),
                     a2a_endpoint.resolve_http_port(sys.argv, os.environ))
     else:
-        mcp.run_stdio()
+        mcp.run()

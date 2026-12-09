@@ -228,12 +228,50 @@ static void regress_c6_serial_read_error(void) {
     }
 }
 
+/* --- G1: close_peer(graceful=true) waits for a checked-out connection ----- *
+ * The original gap: the graceful flag was ignored — active connections were
+ * neither awaited nor closed, so a peer "closed" while a connection was still
+ * checked out. */
+static void regress_g1_graceful_close_peer_waits(void) {
+    DCFConnPoolConfig cfg = DCF_CONNPOOL_CONFIG_DEFAULT;
+    cfg.factory = mock_factory;
+    cfg.destructor = mock_destructor;
+    cfg.validator = mock_validator;
+    cfg.max_connections = 4;
+    cfg.max_per_peer = 4;
+
+    DCFConnPool* pool = dcf_connpool_create(&cfg);
+    if (!pool) { g_fails++; return; }
+    dcf_connpool_start(pool);
+
+    DCFPooledConn* conn = dcf_connpool_acquire(pool, "peer-g1", 500);
+    if (!conn) { g_fails++; dcf_connpool_destroy(pool, true); return; }
+
+    uint64_t t0 = dcf_time_monotonic_ms();
+    size_t closed = dcf_connpool_close_peer(pool, "peer-g1", /*graceful=*/true);
+    uint64_t elapsed = dcf_time_monotonic_ms() - t0;
+
+    CHECK(closed == 0, "G1: graceful close_peer does not destroy a checked-out conn");
+    CHECK(elapsed >= 1900, "G1: graceful close_peer waited the bounded grace");
+    dcf_connpool_release(pool, conn, true);
+    size_t closed2 = dcf_connpool_close_peer(pool, "peer-g1", /*graceful=*/true);
+    CHECK(closed2 == 1, "G1: released conn is closed by the follow-up close");
+    DCFConnPoolStats st;
+    dcf_connpool_get_stats(pool, &st);
+    CHECK(st.active_connections == 0,
+          "G1: no active connections remain after graceful close");
+
+    dcf_connpool_stop(pool);
+    dcf_connpool_destroy(pool, true);
+}
+
 int main(void) {
-    printf("=== DCF regression suite (C4 / H2 / C6-class / stats races) ===\n");
+    printf("=== DCF regression suite (C4 / H2 / C6-class / stats races / G1) ===\n");
     regress_c4_health_thread_lifecycle();
     regress_h2_max_connections_mt();
     regress_stats_drain_concurrent();
     regress_c6_serial_read_error();
+    regress_g1_graceful_close_peer_waits();
     if (g_fails == 0) printf("\nALL REGRESSIONS PINNED.\n");
     return g_fails ? 1 : 0;
 }
