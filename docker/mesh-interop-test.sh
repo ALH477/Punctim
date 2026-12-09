@@ -63,7 +63,7 @@ idcheck "$HML" "2[.]2[.]0"                         version           && pass "pu
 # count: the count legitimately grows as the SDK gains tests (it went 16 -> 23
 # when the agent DSL landed), and pinning it turned suite *growth* into a red
 # interop run.
-docker run --rm "$HML" test 2>&1 | grep -qE "Fail: 0 \( *0%\)" && pass "punctim wire/adapter self-cert (green, agrees on DeModFrame)" || fail "punctim wire cert"
+idcheck "$HML" "Fail: 0 [(] *0%[)]"                test              && pass "punctim wire/adapter self-cert (green, agrees on DeModFrame)" || fail "punctim wire cert"
 
 echo "== 2. ProtoMessage/UDP mesh: dcf-go / dcf-rs / dcf-c =="
 docker run -d --name go-hub --network "$NET" "$GO" start --bind 0.0.0.0:7777 >/dev/null; sleep 1
