@@ -832,7 +832,10 @@ jobs:
           /tmp/cpp_fec
 
   certify-swift:
-    runs-on: ubuntu-latest
+    # ubuntu-latest moved to 26.04, which swift-actions/setup-swift@v2 does not
+    # support yet ("Version 26.04 of Ubuntu is not supported"). Pin to 24.04
+    # until upstream catches up; any supported Linux is fine for `swift test`.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

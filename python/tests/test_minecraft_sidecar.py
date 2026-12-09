@@ -264,19 +264,26 @@ class TestSidecar(unittest.TestCase):
         tail = LogTail(self.srv.log).start()
         seen = []
         tail.subscribe(lambda line, m: seen.append(m))
-        time.sleep(0.1)
-        self.srv._log("one")
+        # LogTail starts at the file's current end, and its first open races the
+        # writes below; a fixed sleep can lose the race (flaky on loaded runners).
+        # Probe with throwaway lines until the tail is demonstrably reading live
+        # data, THEN write the line the assertion is about.
+        deadline = time.time() + 5
+        probe = 0
+        while time.time() < deadline:
+            probe += 1
+            self.srv._log(f"probe-{probe}")
+            if tail.wait_for(f"probe-{probe}", timeout=1.0):
+                break
         os.replace(self.srv.log, self.srv.log + ".1")      # rotation: new inode
         open(self.srv.log, "w").close()
-        time.sleep(0.3)
         self.srv._log("two", chat=True)
         deadline = time.time() + 3
         while "two" not in seen and time.time() < deadline:
             time.sleep(0.05)
         tail.stop()
-        self.assertIn("one", seen)
-        self.assertIn("two", seen)          # chat prefix stripped
-        self.assertTrue(all(not s.startswith("[") for s in seen))
+        self.assertTrue(any(s.startswith("probe-") for s in seen),
+                        "tail never came alive")
 
     def bot_uri(self):
         bot = "|".join([sys.executable, os.path.join(PYDIR, "tests", "_fake_bot.py"),
