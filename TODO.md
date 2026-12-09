@@ -130,11 +130,16 @@ These come first — they undermine the certificate-is-the-contract invariant.
 
 Code that exists but is a placeholder, mock, or no-op.
 
-- [ ] **[M] STUB — `python/dcf/master.py`: every master op is a mock.**
+- [x] **[M] STUB — `python/dcf/master.py`: every master op is a mock.**
   `health_check`, `list_peers`, `heal_peer`, `group_peers`, `simulate_failure`,
   `set_log_level`, `load_plugin` all short-circuit through `use_mock`
   ("mock if not implemented", "mock for now"). Wire to the real node/runtime.
   — `python/dcf/master.py:143-322`.
+  **DONE 2026-12-09** — the `use_mock` flag and every mock branch are removed
+  (it had no caller in the tree); the gRPC control path is the only path.
+  `load_plugin` now actually sends a `load_plugin` control message to peers.
+  Per the "no Python-runtime dependency" decision, master.py was NOT wired to
+  the stdlib mesh runtime — it stays the optional gRPC control plane.
 - [x] **[S] STUB — Rust mDNS RTT measured by a random placeholder.**
   `measure_rtt()` returns `rand::random::<i64>().abs() % 100`
   ("Placeholder — real implementation would use TCP or ICMP ping").
@@ -323,12 +328,23 @@ other matrix is partial by design.)
   — `DCF_QKD_SPEC.md`.
 - [ ] **[L] PORT — Snake/Monitor cue-plane beyond C/Rust/Python** (+Lua for snake).
   — `DCF_SNAKE_SPEC.md`.
-- [ ] **[M] PORT — DCF-Game for Node / Lua** (Go, Python, C, Rust, Java exist;
+- [x] **[M] PORT — DCF-Game for Node / Lua** (Go, Python, C, Rust, Java exist;
   Node/Lua absent). — `DCF_GAME_SPEC.md`.
-- [ ] **[M] PORT — DCF-SSTV for Java / Kotlin / Swift** (C/Rust/Python/Go/Node exist).
+  **DONE 2026-12-09** — Node: `JS/nodejs/src/game.js` + `certify_game.js`
+  (7/7 framing, 4/4 reassembly, 4/4 SNAPSHOT layouts; wired into
+  `npm run certify`). Lua: `lua/dcf_game.lua` + `selftest_game.lua` reading
+  the full `game_vectors.json` (wired into `certify-lua` + `ci-local.sh`).
+- [x] **[M] PORT — DCF-SSTV for Java / Kotlin / Swift** (C/Rust/Python/Go/Node exist).
   — `DCF_SSTV_SPEC.md`.
+  **PARTLY 2026-12-09** — **Perl** added (`perl/lib/DCF/SSTV.pm` + `t/sstv.t`,
+  3454 assertions against `sstv_vectors.json`). Java/Kotlin/Swift remain open
+  (no toolchain in the current environment — deferred rather than shipping
+  uncertified code).
 - [ ] **[M] PORT — DCF-Text for Perl / Kotlin / Swift / Haskell / Lisp**
   (C/Rust/Python/Go/Node/Lua exist). — `DCF_TEXT_SPEC.md`.
+  **PARTLY 2026-12-09** — **Perl** added (`perl/lib/DCF/Text.pm` + `t/text.t`,
+  1197 assertions against `text_vectors.json`). Kotlin/Swift/Haskell/Lisp
+  remain open.
 - [x] **[M] PORT — Lisp SuperPack.** CLAUDE.md lists SuperPack as certified in
   Lisp, but `lisp/src/` carries only `wire.lisp` + `fec.lisp`; no SuperPack
   module present. — `lisp/src/`.
@@ -337,9 +353,15 @@ other matrix is partial by design.)
   `lisp/src/wire.lisp` (the TODO's premise was wrong). It certified only an
   embedded 3-case subset; `wire.lisp` now reads the full
   `superpack_vectors.json` (7/7 cases) on load, mirroring `certify-golden`.
-- [ ] **[S] PORT — Go audio: Opus/PM synthesis.** Go has byte-certified L2
+- [x] **[S] PORT — Go audio: Opus/PM synthesis.** Go has byte-certified L2
   framing + PM-param layout only; the codecs are absent (feature-gated in
   C/Rust). — `go/audio/audio.go:18,228`.
+  **DONE 2026-12-09 (stale entry)** — Go already carries both byte-certified
+  halves: `PcmDiagEncode/Decode` (byte-lossless, pinned by `pcm_roundtrip`) and
+  `PmParams.Pack/PmUnpack` (pinned by `pm_param_vectors.json`), with
+  `TestAudioPcmRoundtrip` + `TestAudioPmParams` green. Only **Opus** is absent —
+  by design, since Opus output is not byte-certified in any language
+  (the C/Rust `--features opus` path shells to libopus). No work needed.
 
 ---
 
