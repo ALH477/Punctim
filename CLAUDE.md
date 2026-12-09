@@ -135,9 +135,12 @@ lives in the descriptor, so adding message types never changes the vectors.
   EVENT (id 2, opaque), JOIN (id 3, certified). Descriptor `flags`: bit0 RELIABLE,
   bit1 ORDERED, bit2 END_TICK — these pick the transport path, not the L2 bytes.
 - L2 references: `codec/demod_game.h` (C), `codec/src/game.rs` (Rust),
-  `python/MCP/gamelab_core.py` (Python). Spec: `Documentation/DCF_GAME_SPEC.md`.
+  `python/MCP/gamelab_core.py` (Python, canonical), `go/game/game.go` (Go),
+  `JS/nodejs/src/game.js` (Node), `lua/dcf_game.lua` (Lua). Spec: `Documentation/DCF_GAME_SPEC.md`.
 - Vectors: `Documentation/game_vectors.json` (+ identical `python/MCP/` copy) and
   `codec/game_vectors.gen.h` (dependency-free C test).
+- Certs: `node JS/nodejs/test/certify_game.js` (Node, in `npm run certify`) and
+  `lua lua/selftest_game.lua` (Lua, reads the full certificate; in `certify-lua`).
 - Topology: direct P2P / LAN first (mDNS + `add_peer`, frequency-channel
   rendezvous via `dst`); multi-hop mesh forwarding is a future, additive extension.
 
@@ -165,8 +168,9 @@ runs there — never multiplex text and game on the same `dst`.
   (big-endian length); payload ≤ **4092 B/message** (1023 frags), `packet_id` 0..63.
 - Descriptor `flags` (opaque to L2): bit0 AGENT, bit1 MORE, bit2 RELIABLE.
 - L2 references: `codec/demod_text.h` (C), `codec/src/text.rs` (Rust),
-  `python/MCP/textlab_core.py` (Python, canonical), `go/text/text.go` (Go); plus an
-  interoperable Node port `JS/nodejs/src/text.js`. Spec: `Documentation/DCF_TEXT_SPEC.md`.
+  `python/MCP/textlab_core.py` (Python, canonical), `go/text/text.go` (Go),
+  `perl/lib/DCF/Text.pm` (Perl); plus interoperable ports `JS/nodejs/src/text.js`
+  (Node) and `lua/dcf_text.lua` (Lua). Spec: `Documentation/DCF_TEXT_SPEC.md`.
 - Vectors: `Documentation/text_vectors.json` (+ identical `python/MCP/` copy) and
   `codec/text_vectors.gen.h` (dependency-free C test).
 - Consumers: matrix-bridge **agent-to-agent** (`matrix-bridge/dcf_node.py`,
@@ -235,7 +239,8 @@ link (~8–12 app-bytes/s), rendered top-down as fragments arrive.
   by deployment (one reassembler per `dst`) — never multiplex them on one `dst`.
 - L2 references: `codec/demod_sstv.h` (C), `codec/src/sstv.rs` (Rust),
   `python/MCP/sstvlab_core.py` (Python, canonical), `go/sstv/sstv.go` (Go),
-  `JS/nodejs/src/sstv.js` (Node). Spec: `Documentation/DCF_SSTV_SPEC.md`.
+  `JS/nodejs/src/sstv.js` (Node), `perl/lib/DCF/SSTV.pm` (Perl).
+  Spec: `Documentation/DCF_SSTV_SPEC.md`.
 - Vectors: `Documentation/sstv_vectors.json` (+ identical `python/MCP/` copy) and
   `codec/sstv_vectors.gen.h` (dependency-free C test).
 - HydraModem carriage: `hydramodem/dcf-tools/{sstv_send,sstv_recv}.c` (image ⇄ M-FSK WAV,
