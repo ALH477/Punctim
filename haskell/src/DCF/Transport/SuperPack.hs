@@ -30,7 +30,7 @@ module DCF.Transport.SuperPack
 import           Data.Bits             (shiftL, shiftR, (.&.), (.|.))
 import           Data.Word             (Word16, Word8)
 
-import           DCF.Transport.FrameSpec (crc16ccitt, decodeFrame, syncByte)
+import           DCF.Transport.FrameSpec (crc16ccitt, syncByte)
 
 superVersion :: Word8
 superVersion = 1
@@ -97,6 +97,6 @@ unpackSuper buf
   | otherwise =
       let a = rebuildFrame (take superCoreLen (drop 2 buf))
           b = rebuildFrame (take superCoreLen (drop (2 + superCoreLen) buf))
-      in case (decodeFrame a, decodeFrame b) of
+      in case (frameCore a, frameCore b) of
            (Right _, Right _) -> Right (a, b)
            _                  -> Left "inner frame failed to decode"

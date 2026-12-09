@@ -68,7 +68,7 @@ pub fn encode_frame(
         1 => FrameType::Ack,
         2 => FrameType::Beacon,
         3 => FrameType::Ctrl,
-        _ => return Err(JsError::new("frame_type nibble must be 0..3")),
+        r => FrameType::Reserved(r),
     };
     let mut p = [0u8; 4];
     let n = payload.len().min(4);
@@ -97,12 +97,8 @@ struct DecodedFrame {
 pub fn decode_frame(buf: &[u8]) -> JsValue {
     match Frame::decode(buf) {
         Ok(f) => {
-            let (id, name) = match f.frame_type {
-                FrameType::Data => (0u8, "FData"),
-                FrameType::Ack => (1, "FAck"),
-                FrameType::Beacon => (2, "FBeacon"),
-                FrameType::Ctrl => (3, "FCtrl"),
-            };
+            let id = f.frame_type.nibble();
+            let name = f.frame_type.name();
             to_value(&DecodedFrame {
                 valid: true,
                 error: None,

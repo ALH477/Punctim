@@ -29,34 +29,54 @@
 pub const FRAME_SIZE: usize = 17;
 pub const SYNC_BYTE: u8     = 0xD3;
 pub const BROADCAST: u16    = 0xFFFF;
+pub const VERSION: u8       = 1;
 
 // Bytes covered by CRC: [0..14] inclusive (excludes the CRC field itself)
 const CRC_COVER: usize = 15;
 
 // ── Frame type ────────────────────────────────────────────────────────────────
 
+/// The 4-bit type nibble. The wire gate (sync + version + CRC) does NOT gate the
+/// type, so `Reserved` carries any nibble 4..15 verbatim; `Data`..`Ctrl` are the
+/// four defined types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
 pub enum FrameType {
-    Data   = 0,   // application payload
-    Ack    = 1,   // acknowledgement
-    Beacon = 2,   // clock sync / broadcast beacon
-    Ctrl   = 3,   // control / fragmented audio
+    Data,   // application payload (nibble 0)
+    Ack,    // acknowledgement (nibble 1)
+    Beacon, // clock sync / broadcast beacon (nibble 2)
+    Ctrl,   // control / fragmented audio (nibble 3)
+    Reserved(u8),
 }
 
 impl FrameType {
-    fn from_nibble(n: u8) -> Option<Self> {
+    fn from_nibble(n: u8) -> Self {
         match n & 0x0F {
-            0 => Some(FrameType::Data),
-            1 => Some(FrameType::Ack),
-            2 => Some(FrameType::Beacon),
-            3 => Some(FrameType::Ctrl),
-            _ => None,
+            0 => FrameType::Data,
+            1 => FrameType::Ack,
+            2 => FrameType::Beacon,
+            3 => FrameType::Ctrl,
+            r => FrameType::Reserved(r),
         }
     }
 
-    fn to_nibble(self) -> u8 {
-        self as u8
+    pub fn nibble(self) -> u8 {
+        match self {
+            FrameType::Data   => 0,
+            FrameType::Ack    => 1,
+            FrameType::Beacon => 2,
+            FrameType::Ctrl   => 3,
+            FrameType::Reserved(r) => r & 0x0F,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            FrameType::Data   => "FData",
+            FrameType::Ack    => "FAck",
+            FrameType::Beacon => "FBeacon",
+            FrameType::Ctrl   => "FCtrl",
+            FrameType::Reserved(_) => "Reserved",
+        }
     }
 }
 
@@ -70,8 +90,8 @@ pub enum FrameError {
     BadSync,
     /// CRC-CCITT mismatch — frame is corrupt.
     BadCrc,
-    /// Frame type nibble is reserved (> 3).
-    UnknownType,
+    /// Version nibble is not VERSION (1).
+    BadVersion,
 }
 
 // ── Frame (decoded, host-order fields) ───────────────────────────────────────
@@ -122,7 +142,7 @@ impl Frame {
         buf[0] = SYNC_BYTE;
 
         // [1] flags: version[7:4] | type[3:0]
-        buf[1] = ((self.version & 0x0F) << 4) | self.frame_type.to_nibble();
+        buf[1] = ((self.version & 0x0F) << 4) | self.frame_type.nibble();
 
         // [2-3] seq, big-endian
         buf[2] = (self.seq >> 8) as u8;
@@ -155,8 +175,9 @@ impl Frame {
     // ── Decode ───────────────────────────────────────────────────────────────
     //
     // Parse a 17-byte wire buffer.
-    // Returns Err if the sync byte is wrong, the CRC fails, or the frame
-    // type nibble is unknown.  Only returns Ok on a fully valid frame.
+    // Returns Err if the sync byte is wrong, the version nibble is not 1, or the
+    // CRC fails. The type nibble is NOT gated: reserved types 4..15 decode as
+    // `FrameType::Reserved` (they are valid wire frames).
 
     pub fn decode(buf: &[u8]) -> Result<Self, FrameError> {
         if buf.len() != FRAME_SIZE {
@@ -167,14 +188,17 @@ impl Frame {
             return Err(FrameError::BadSync);
         }
 
+        if buf[1] >> 4 != VERSION {
+            return Err(FrameError::BadVersion);
+        }
+
         let crc_calc   = crc16_ccitt(&buf[..CRC_COVER]);
         let crc_stored = ((buf[15] as u16) << 8) | (buf[16] as u16);
         if crc_calc != crc_stored {
             return Err(FrameError::BadCrc);
         }
 
-        let frame_type = FrameType::from_nibble(buf[1] & 0x0F)
-            .ok_or(FrameError::UnknownType)?;
+        let frame_type = FrameType::from_nibble(buf[1] & 0x0F);
 
         let mut payload = [0u8; 4];
         payload.copy_from_slice(&buf[8..12]);
@@ -194,12 +218,13 @@ impl Frame {
 
     // ── Validate (non-destructive) ───────────────────────────────────────────
     //
-    // Returns true iff the 17-byte slice is a structurally valid frame.
-    // Does not allocate or return a decoded value.
+    // Returns true iff the 17-byte slice is a structurally valid frame
+    // (sync + version nibble + CRC). Does not allocate or return a decoded value.
 
     pub fn is_valid(buf: &[u8]) -> bool {
         if buf.len() != FRAME_SIZE  { return false; }
         if buf[0] != SYNC_BYTE      { return false; }
+        if buf[1] >> 4 != VERSION   { return false; }
         let crc_calc   = crc16_ccitt(&buf[..CRC_COVER]);
         let crc_stored = ((buf[15] as u16) << 8) | buf[16] as u16;
         crc_calc == crc_stored
@@ -331,9 +356,39 @@ mod tests {
         for v in [0u8, 1, 7, 15] {
             let f    = Frame::new(v, FrameType::Data, 0, 0, 0, [0; 4], 0);
             let wire = f.encode();
-            let back = Frame::decode(&wire).unwrap();
-            assert_eq!(back.version, v);
+            if v == 1 {
+                let back = Frame::decode(&wire).unwrap();
+                assert_eq!(back.version, v);
+            } else {
+                assert_eq!(Frame::decode(&wire), Err(FrameError::BadVersion));
+            }
         }
+    }
+
+    #[test]
+    fn reserved_types_decode_verbatim() {
+        for t in 4u8..=15 {
+            let mut wire = reference_frame().encode();
+            wire[1] = (1 << 4) | t;
+            let crc = crc16_ccitt(&wire[..15]);
+            wire[15] = (crc >> 8) as u8;
+            wire[16] = crc as u8;
+            let back = Frame::decode(&wire).unwrap();
+            assert_eq!(back.frame_type, FrameType::Reserved(t));
+            assert_eq!(back.frame_type.nibble(), t);
+            assert_eq!(back.encode(), wire);
+        }
+    }
+
+    #[test]
+    fn bad_version_rejected_even_with_valid_crc() {
+        let mut wire = reference_frame().encode();
+        wire[1] = (2 << 4) | 0;
+        let crc = crc16_ccitt(&wire[..15]);
+        wire[15] = (crc >> 8) as u8;
+        wire[16] = crc as u8;
+        assert_eq!(Frame::decode(&wire), Err(FrameError::BadVersion));
+        assert!(!Frame::is_valid(&wire));
     }
 
     #[test]

@@ -25,7 +25,7 @@
 //! FEC); they do not interoperate with each other.
 
 use crate::superpack::{self, SuperPackError, SUPER_LEN};
-use crate::{crc16_ccitt, fec, FRAME_SIZE, SYNC_BYTE};
+use crate::{crc16_ccitt, fec, Frame, FrameError, FRAME_SIZE, SYNC_BYTE};
 
 /// One DeModFrame, the unit every medium carries.
 pub type Frame17 = [u8; FRAME_SIZE];
@@ -85,7 +85,8 @@ impl std::error::Error for MediumError {}
 
 /// True iff `frame` is a valid DeModFrame: 17 bytes, sync 0xD3, version nibble 1,
 /// CRC-16/CCITT-FALSE over bytes `[0..15)` equal to bytes `[15..17)` (big-endian).
-/// Unlike `Frame::decode`, the type nibble is NOT checked (media never parse further).
+/// The type nibble is NOT checked (media never parse further) — the same gate as
+/// `Frame::decode`/`Frame::is_valid`, which also accept reserved type nibbles.
 pub fn gate(frame: &[u8]) -> bool {
     frame.len() == FRAME_LEN
         && frame[0] == SYNC_BYTE
@@ -1193,6 +1194,28 @@ mod tests {
         assert_eq!(dg.len(), 1);
         assert_eq!(bare_decode(&dg[0]), vec![f, f1()]);
         assert_eq!(l2_unbatch(&l2_batch(&[f]).unwrap()).unwrap(), vec![f]);
+    }
+
+    #[test]
+    fn frame_decode_gate_agrees_with_medium_gate() {
+        // R6: `Frame::decode`/`is_valid` and the medium `gate` are the same rule —
+        // sync + version nibble 1 + CRC, type nibble never gated.
+        for t in 0u8..=15 {
+            let mut f = f1();
+            f[1] = 0x10 | t;
+            let crc = crc16_ccitt(&f[..15]);
+            f[15..17].copy_from_slice(&crc.to_be_bytes());
+            assert!(Frame::decode(&f).is_ok(), "type {t} must decode");
+            assert!(Frame::is_valid(&f), "type {t} must be valid");
+            assert!(gate(&f), "type {t} must pass the medium gate");
+        }
+        let mut v = f1();
+        v[1] = 0x24; // version 2, known type 4 (CRC re-fixed below)
+        let crc = crc16_ccitt(&v[..15]);
+        v[15..17].copy_from_slice(&crc.to_be_bytes());
+        assert_eq!(Frame::decode(&v), Err(FrameError::BadVersion));
+        assert!(!Frame::is_valid(&v));
+        assert!(!gate(&v));
     }
 
     #[test]

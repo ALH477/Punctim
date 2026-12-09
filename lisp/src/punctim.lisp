@@ -354,9 +354,11 @@
 
 (defun decode-dcf-frame (vec)
   "Parse a 17-byte DeModFrame vector into a proto-message.
-   Returns NIL if the sync byte is wrong or CRC fails."
+    Returns NIL if the sync byte or version nibble is wrong or CRC fails.
+    The type nibble is not gated: reserved types 4..15 decode verbatim."
   (unless (= (length vec) 17)     (return-from decode-dcf-frame nil))
   (unless (= (aref vec 0) +dcf-sync+) (return-from decode-dcf-frame nil))
+  (unless (= (ash (aref vec 1) -4) +dcf-version+) (return-from decode-dcf-frame nil))
   (let ((crc-stored (logior (ash (aref vec 15) 8) (aref vec 16)))
         (crc-calc   (crc16-ccitt vec 0 15)))
     (unless (= crc-stored crc-calc) (return-from decode-dcf-frame nil)))
@@ -378,6 +380,7 @@
   "Non-signalling predicate: T iff VEC is a well-formed 17-byte DeModFrame."
   (and (= (length vec) 17)
        (= (aref vec 0) +dcf-sync+)
+       (= (ash (aref vec 1) -4) +dcf-version+)
        (= (crc16-ccitt vec 0 15)
           (logior (ash (aref vec 15) 8) (aref vec 16)))))
 
@@ -475,6 +478,23 @@
                "Decoded frame must not be nil")
     (fiveam:is (equalp (proto-message-payload back) payload)
                "Payload round-trips")))
+
+#+fiveam
+(fiveam:test dcf-frame-version-gate-test
+  "A version nibble other than 1 must be rejected even with a valid CRC."
+  (let* ((msg   (make-proto-message :type +msg-type-position+
+                                    :sequence 1 :timestamp 0
+                                    :payload (coerce #(0 0 0 0) '(vector (unsigned-byte 8)))))
+         (frame (encode-dcf-frame msg 1 2))
+         (bad   (copy-seq frame)))
+    (setf (aref bad 1) (logior (ash 2 4) (logand (aref bad 1) #x0F)))
+    (let ((crc (crc16-ccitt bad 0 15)))
+      (setf (aref bad 15) (logand (ash crc -8) #xFF)
+            (aref bad 16) (logand crc #xFF)))
+    (fiveam:is (null (decode-dcf-frame bad))
+               "Version-2 frame must not decode")
+    (fiveam:is (not (valid-dcf-frame-p bad))
+               "Version-2 frame must not be valid")))
 
 #+fiveam
 (fiveam:test dcf-frame-corruption-test

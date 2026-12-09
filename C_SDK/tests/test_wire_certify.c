@@ -102,6 +102,42 @@ int main(void) {
         printf("PASS: all %d single-bit corruptions rejected\n", (int)DCF_FRAME_SIZE * 8);
     }
 
+    /* ── Gate checks: version nibble gated, reserved type nibbles pass ── */
+    uint8_t badver[DCF_FRAME_SIZE];
+    memcpy(badver, frame, DCF_FRAME_SIZE);
+    badver[1] = (uint8_t)(((2u << DCF_VERSION_SHIFT) | DCF_TYPE_DATA));
+    {
+        uint16_t crc_fix = dcf_crc16(badver, DCF_FRAME_CRC_COVER);
+        badver[15] = (uint8_t)(crc_fix >> 8);
+        badver[16] = (uint8_t)(crc_fix & 0xFF);
+    }
+    dcf_frame_t ignored;
+    if (dcf_frame_decode(badver, &ignored) || dcf_frame_valid(badver)) {
+        fprintf(stderr, "FAIL: version-2 frame with valid CRC was accepted\n");
+        failures++;
+    } else {
+        printf("PASS: bad version nibble rejected even with a valid CRC\n");
+    }
+
+    {
+        int reserved_ok = 1;
+        for (uint8_t t = 4; t <= 15; t++) {
+            uint8_t res[DCF_FRAME_SIZE];
+            memcpy(res, frame, DCF_FRAME_SIZE);
+            res[1] = (uint8_t)((DCF_FRAME_VERSION << DCF_VERSION_SHIFT) | t);
+            uint16_t crc_fix = dcf_crc16(res, DCF_FRAME_CRC_COVER);
+            res[15] = (uint8_t)(crc_fix >> 8);
+            res[16] = (uint8_t)(crc_fix & 0xFF);
+            dcf_frame_t out;
+            if (!dcf_frame_decode(res, &out) || out.type != (dcf_frame_type_t)t) {
+                fprintf(stderr, "FAIL: reserved type %u gated out\n", t);
+                reserved_ok = 0;
+            }
+        }
+        if (!reserved_ok) failures++;
+        else printf("PASS: reserved type nibbles 4..15 pass the gate verbatim\n");
+    }
+
     /* ── encode_basis: all 109 vectors must encode byte-for-byte ── */
     int enc_bad = 0;
     for (int i = 0; i < WIRE_ENCODE_N; i++) {

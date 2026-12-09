@@ -98,7 +98,12 @@ function M.unpack(buf)
     core_a[i] = buf[2 + i]
     core_b[i] = buf[2 + SUPER_CORE_LEN + i]
   end
-  return rebuild_frame(core_a), rebuild_frame(core_b)
+  local ra, rb = rebuild_frame(core_a), rebuild_frame(core_b)
+  local ca, ea = frame_core(ra)
+  local cb, eb = frame_core(rb)
+  if not ca then return nil, ea end
+  if not cb then return nil, eb end
+  return ra, rb
 end
 
 -- ── hex helpers ─────────────────────────────────────────────────────────────
@@ -125,6 +130,8 @@ local function selfcert()
       "d31510010203040506cafebabe010203117fffa1a100b270696e670000ff2ea0" },
     { "d31200a010002000ff00ff00ffffffb630", "d313ffffffffffffffffffffffffff00fc",
       "d3151200a010002000ff00ff00ffffff13ffffffffffffffffffffffffff02d4" },
+    { "d314040400040400040404040404044b96", "d31ffff00f0ff0f00ff00ff00f0f0f5365",
+      "d31514040400040400040404040404041ffff00f0ff0f00ff00ff00f0f0f0cb8" },
   }
   for _, c in ipairs(cases) do
     local a, b, sp = hex_to_bytes(c[1]), hex_to_bytes(c[2]), c[3]

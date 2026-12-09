@@ -127,9 +127,9 @@ pub fn unpack(buf: &[u8]) -> Result<([u8; 17], [u8; 17]), SuperPackError> {
     core_b.copy_from_slice(&buf[2 + CORE_LEN..2 + 2 * CORE_LEN]);
     let frame_a = rebuild_frame(&core_a);
     let frame_b = rebuild_frame(&core_b);
-    // Belt and braces: the rebuilt frames must themselves pass the frame gate. (Not
-    // `Frame::decode`, which also rejects the reserved type nibbles 4..15 and does not
-    // check the version nibble — both diverge from the Python/C references.)
+    // Belt and braces: the rebuilt frames must themselves pass the frame gate
+    // (sync + version nibble 1 + CRC — `Frame::decode`'s gate; the type nibble is
+    // not gated, so reserved types 4..15 round-trip like any other frame).
     if !gate(&frame_a) || !gate(&frame_b) {
         return Err(SuperPackError::InnerDecode);
     }

@@ -138,10 +138,6 @@ fn test_encode_basis_all_decode() {
                     failures += 1;
                 }
             }
-            Err(FrameError::UnknownType) => {
-                // Basis vectors with frame_type > 3 are valid wire frames
-                // but have no FrameType enum variant — CRC is already verified.
-            }
             Err(e) => {
                 eprintln!("encode_basis[{}]: unexpected decode error: {:?}", i, e);
                 failures += 1;
@@ -244,22 +240,24 @@ fn test_all_certification() {
     println!("  PASS  decode(exampleFrame): type={:?} seq=0x{:04X}", d.frame_type, d.seq);
 
     let mut n_decoded = 0usize;
-    let mut n_crc_only = 0usize;
+    let mut n_reserved = 0usize;
     for (i, vec) in golden.encode_basis.iter().enumerate() {
         let bytes = hex_to_bytes(&vec.frame.to_lowercase());
         assert!(raw_crc_valid(&bytes), "encode_basis[{}]: raw CRC invalid", i);
         match Frame::decode(&bytes) {
             Ok(decoded) => {
+                if matches!(decoded.frame_type, FrameType::Reserved(_)) {
+                    n_reserved += 1;
+                }
                 let re_encoded = decoded.encode();
                 assert_eq!(re_encoded.as_slice(), bytes.as_slice(),
                     "encode_basis[{}] roundtrip failed", i);
                 n_decoded += 1;
             }
-            Err(FrameError::UnknownType) => { n_crc_only += 1; }
             Err(e) => panic!("encode_basis[{}]: unexpected error: {:?}", i, e),
         }
     }
-    println!("  PASS  {} decode+roundtrip, {} CRC-only (reserved frame_type bits)", n_decoded, n_crc_only);
+    println!("  PASS  {} decode+roundtrip ({} reserved-type nibbles 4..15)", n_decoded, n_reserved);
 
     for (i, vec) in golden.syndrome_basis.iter().enumerate() {
         let word: Vec<u8> = if let Some(bit) = vec.bit {

@@ -37,6 +37,7 @@ module DCF.Transport.FrameSpec
     -- * Constants
   , frameSize
   , syncByte
+  , protocolVersion
   , broadcast
     -- * Codec
   , encodeFrame
@@ -61,6 +62,9 @@ frameSize = 17
 syncByte :: Word8
 syncByte = 0xD3
 
+protocolVersion :: Word8
+protocolVersion = 1
+
 broadcast :: Word16
 broadcast = 0xFFFF
 
@@ -69,22 +73,28 @@ crcCover = 15
 
 -- ── Frame type ─────────────────────────────────────────────────────────────
 
-data FrameType = Data | Ack | Beacon | Ctrl
-  deriving (Eq, Show, Read, Enum, Bounded)
+data FrameType
+  = Data
+  | Ack
+  | Beacon
+  | Ctrl
+  | Reserved !Word8
+  deriving (Eq, Show, Read)
 
 frameTypeToNibble :: FrameType -> Word8
-frameTypeToNibble Data   = 0
-frameTypeToNibble Ack    = 1
-frameTypeToNibble Beacon = 2
-frameTypeToNibble Ctrl   = 3
+frameTypeToNibble Data        = 0
+frameTypeToNibble Ack         = 1
+frameTypeToNibble Beacon      = 2
+frameTypeToNibble Ctrl        = 3
+frameTypeToNibble (Reserved n) = n .&. 0x0F
 
-nibbleToFrameType :: Word8 -> Maybe FrameType
+nibbleToFrameType :: Word8 -> FrameType
 nibbleToFrameType n = case n .&. 0x0F of
-  0 -> Just Data
-  1 -> Just Ack
-  2 -> Just Beacon
-  3 -> Just Ctrl
-  _ -> Nothing
+  0 -> Data
+  1 -> Ack
+  2 -> Beacon
+  3 -> Ctrl
+  r -> Reserved r
 
 -- ── Frame (decoded, host-order fields) ─────────────────────────────────────
 
@@ -103,8 +113,8 @@ data Frame = Frame
 data FrameError
   = BadLength
   | BadSync
+  | BadVersion
   | BadCrc
-  | UnknownType !Word8
   deriving (Eq, Show)
 
 -- ── CRC-CCITT ──────────────────────────────────────────────────────────────
@@ -152,18 +162,18 @@ lo w = fromIntegral (w .&. 0xFF)
 -- ── Decode ────────────────────────────────────────────────────────────────
 --
 -- Parse a 17-byte wire buffer.
--- Returns Left on invalid sync, CRC mismatch, or unknown frame type.
+-- Returns Left on invalid sync, wrong version nibble, or CRC mismatch.
+-- The type nibble is NOT gated: reserved types 4..15 decode as `Reserved`.
 
 decodeFrame :: [Word8] -> Either FrameError Frame
 decodeFrame buf
   | length buf /= frameSize = Left BadLength
   | head buf /= syncByte    = Left BadSync
+  | (buf !! 1 `shiftR` 4) .&. 0x0F /= protocolVersion = Left BadVersion
   | crc16ccitt (take crcCover buf) /= storedCrc = Left BadCrc
-  | otherwise = case nibbleToFrameType (buf !! 1 .&. 0x0F) of
-      Nothing -> Left (UnknownType (buf !! 1 .&. 0x0F))
-      Just ft -> Right Frame
+  | otherwise = Right Frame
         { version     = (buf !! 1 `shiftR` 4) .&. 0x0F
-        , frameType   = ft
+        , frameType   = nibbleToFrameType (buf !! 1 .&. 0x0F)
         , seq         = makeW16 (buf !! 2) (buf !! 3)
         , srcId       = makeW16 (buf !! 4) (buf !! 5)
         , dstId       = makeW16 (buf !! 6) (buf !! 7)
@@ -185,6 +195,7 @@ isValidFrame :: [Word8] -> Bool
 isValidFrame buf
   | length buf /= frameSize = False
   | head buf /= syncByte    = False
+  | (buf !! 1 `shiftR` 4) .&. 0x0F /= protocolVersion = False
   | otherwise = crc16ccitt (take crcCover buf) == makeW16 (buf !! 15) (buf !! 16)
 
 -- ── Reference test vector ─────────────────────────────────────────────────

@@ -46,22 +46,32 @@ pub fn crc16_ccitt(data: &[u8]) -> u16 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
 pub enum FrameType {
-    Data = 0,
-    Ack = 1,
-    Beacon = 2,
-    Ctrl = 3,
+    Data,
+    Ack,
+    Beacon,
+    Ctrl,
+    Reserved(u8),
 }
 
 impl FrameType {
-    fn from_nibble(n: u8) -> Option<Self> {
+    fn from_nibble(n: u8) -> Self {
         match n & 0x0F {
-            0 => Some(FrameType::Data),
-            1 => Some(FrameType::Ack),
-            2 => Some(FrameType::Beacon),
-            3 => Some(FrameType::Ctrl),
-            _ => None,
+            0 => FrameType::Data,
+            1 => FrameType::Ack,
+            2 => FrameType::Beacon,
+            3 => FrameType::Ctrl,
+            r => FrameType::Reserved(r),
+        }
+    }
+
+    pub fn nibble(self) -> u8 {
+        match self {
+            FrameType::Data => 0,
+            FrameType::Ack => 1,
+            FrameType::Beacon => 2,
+            FrameType::Ctrl => 3,
+            FrameType::Reserved(r) => r & 0x0F,
         }
     }
 }
@@ -70,8 +80,8 @@ impl FrameType {
 pub enum FrameError {
     BadLength,
     BadSync,
+    BadVersion,
     BadCrc,
-    UnknownType,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +113,7 @@ impl Frame {
     pub fn encode(&self) -> [u8; FRAME_SIZE] {
         let mut buf = [0u8; FRAME_SIZE];
         buf[0] = SYNC_BYTE;
-        buf[1] = ((self.version & 0x0F) << 4) | (self.frame_type as u8);
+        buf[1] = ((self.version & 0x0F) << 4) | self.frame_type.nibble();
         buf[2] = (self.seq >> 8) as u8;
         buf[3] = self.seq as u8;
         buf[4] = (self.src_id >> 8) as u8;
@@ -120,7 +130,8 @@ impl Frame {
         buf
     }
 
-    /// Parse a 17-byte buffer; only `Ok` on a fully valid frame (sync + CRC + type).
+    /// Parse a 17-byte buffer; only `Ok` on a fully valid frame (sync + version + CRC).
+    /// The type nibble is not gated: reserved types 4..15 decode as `Reserved`.
     pub fn decode(buf: &[u8]) -> Result<Self, FrameError> {
         if buf.len() != FRAME_SIZE {
             return Err(FrameError::BadLength);
@@ -128,12 +139,15 @@ impl Frame {
         if buf[0] != SYNC_BYTE {
             return Err(FrameError::BadSync);
         }
+        if buf[1] >> 4 != VERSION {
+            return Err(FrameError::BadVersion);
+        }
         let crc_calc = crc16_ccitt(&buf[..CRC_COVER]);
         let crc_stored = ((buf[15] as u16) << 8) | (buf[16] as u16);
         if crc_calc != crc_stored {
             return Err(FrameError::BadCrc);
         }
-        let frame_type = FrameType::from_nibble(buf[1] & 0x0F).ok_or(FrameError::UnknownType)?;
+        let frame_type = FrameType::from_nibble(buf[1] & 0x0F);
         let mut payload = [0u8; 4];
         payload.copy_from_slice(&buf[8..12]);
         Ok(Frame {
@@ -147,10 +161,11 @@ impl Frame {
         })
     }
 
-    /// Non-allocating structural check (sync + CRC).
+    /// Non-allocating structural check (sync + version + CRC).
     pub fn is_valid(buf: &[u8]) -> bool {
         buf.len() == FRAME_SIZE
             && buf[0] == SYNC_BYTE
+            && buf[1] >> 4 == VERSION
             && crc16_ccitt(&buf[..CRC_COVER]) == (((buf[15] as u16) << 8) | buf[16] as u16)
     }
 }
@@ -444,6 +459,30 @@ mod tests {
         let mut bad = w;
         bad[9] ^= 0xFF;
         assert_eq!(Frame::decode(&bad), Err(FrameError::BadCrc));
+    }
+
+    #[test]
+    fn version_gate_and_reserved_types() {
+        let f = Frame::new(1, FrameType::Data, 1, 1, BROADCAST, [0xDE, 0xAD, 0xBE, 0xEF], 0);
+        let w = f.encode();
+        let mut bad = w;
+        bad[1] = 0x24; // version 2, Data
+        let c = crc16_ccitt(&bad[..15]);
+        bad[15] = (c >> 8) as u8;
+        bad[16] = c as u8;
+        assert_eq!(Frame::decode(&bad), Err(FrameError::BadVersion));
+        assert!(!Frame::is_valid(&bad));
+        for t in 4u8..=15 {
+            let mut res = w;
+            res[1] = 0x10 | t;
+            let c = crc16_ccitt(&res[..15]);
+            res[15] = (c >> 8) as u8;
+            res[16] = c as u8;
+            let d = Frame::decode(&res).unwrap();
+            assert_eq!(d.frame_type, FrameType::Reserved(t));
+            assert_eq!(d.frame_type.nibble(), t);
+            assert_eq!(d.encode(), res);
+        }
     }
 
     #[test]

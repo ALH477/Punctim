@@ -26,7 +26,10 @@
  *   3 = CTRL    — control / fragmented audio
  *
  * CRC covers bytes [0..14] (everything except the CRC field itself).
- * A frame is valid iff sync == 0xD3 AND crc16([0..14]) == frame[15..16].
+ * A frame is valid iff sync == 0xD3 AND version == DCF_FRAME_VERSION (1)
+ * AND crc16([0..14]) == frame[15..16]. The type nibble is NOT gated:
+ * reserved types 4..15 are valid wire frames (the golden certificate's
+ * encode basis carries types 4 and 8) and are passed through verbatim.
  *
  * Cross-language parity:
  *   Haskell  DCF.Transport.Frame    encodeFrame / decodeFrame
@@ -47,6 +50,7 @@
 #define DCF_FRAME_CRC_COVER  15u   /* bytes covered by CRC: [0..14]           */
 #define DCF_SYNC_BYTE        0xD3u /* fixed preamble / first validity gate    */
 #define DCF_BROADCAST        0xFFFFu
+#define DCF_FRAME_VERSION    1u    /* the only valid version nibble            */
 
 /* Bit-field positions inside flags byte */
 #define DCF_VERSION_SHIFT    4u
@@ -148,7 +152,10 @@ static inline bool dcf_frame_decode(const uint8_t *buf, dcf_frame_t *out) {
     /* First gate: sync byte */
     if (buf[0] != DCF_SYNC_BYTE) return false;
 
-    /* Second gate: CRC over [0..14] must match [15..16] */
+    /* Second gate: version nibble (the type nibble is not gated) */
+    if ((buf[1] & DCF_VERSION_MASK) >> DCF_VERSION_SHIFT != DCF_FRAME_VERSION) return false;
+
+    /* Third gate: CRC over [0..14] must match [15..16] */
     uint16_t crc_calc   = dcf_crc16(buf, DCF_FRAME_CRC_COVER);
     uint16_t crc_stored = (uint16_t)(((uint16_t)buf[15] << 8) | buf[16]);
     if (crc_calc != crc_stored) return false;
@@ -172,6 +179,7 @@ static inline bool dcf_frame_decode(const uint8_t *buf, dcf_frame_t *out) {
  */
 static inline bool dcf_frame_valid(const uint8_t *buf) {
     if (buf[0] != DCF_SYNC_BYTE) return false;
+    if ((buf[1] & DCF_VERSION_MASK) >> DCF_VERSION_SHIFT != DCF_FRAME_VERSION) return false;
     uint16_t crc_calc   = dcf_crc16(buf, DCF_FRAME_CRC_COVER);
     uint16_t crc_stored = (uint16_t)(((uint16_t)buf[15] << 8) | buf[16]);
     return crc_calc == crc_stored;
