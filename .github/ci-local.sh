@@ -552,10 +552,10 @@ io-matrix() {
 # ══ driver ══════════════════════════════════════════════════════════════════════
 
 certify-exsecutor() {
-  # The in-tree Exsecutor codec vs the live certificate: needs nix (builds .#exsc and
-  # .#fasmg-x86) — SKIP without it, FAIL if the toolchain builds but the codec drifts.
-  have nix || skip_job "no nix to build the Exsecutor toolchain (.#exsc, .#fasmg-x86)"
-  need fasmg fasmg
+  # The in-tree Exsecutor codec vs the live certificate: needs nix (builds .#exsc,
+  # .#fasmg, and .#fasmg-x86) — SKIP without it, FAIL if the toolchain builds but
+  # the codec drifts. fasmg on PATH is optional; the scripts build .#fasmg.
+  have nix || skip_job "no nix to build the Exsecutor toolchain (.#exsc, .#fasmg, .#fasmg-x86)"
   step "Certify the in-tree Exsecutor DeModFrame codec against golden_vectors.json"
   PUNCTIM_REQUIRE_EXSECUTOR=1 ./exsecutor/certify.sh
   PUNCTIM_REQUIRE_EXSECUTOR=1 ./exsecutor/agent/selftest.sh

@@ -16,6 +16,7 @@
 #   $EXSC / $FASMG        explicit paths
 #   exsc / fasmg on PATH
 #   nix build .#exsc      the pinned upstream compiler (needs nix)
+#   nix build .#fasmg     the pinned assembler when fasmg is not on PATH
 # Missing toolchain SKIPS (exit 0) locally and FAILS under
 # PUNCTIM_REQUIRE_EXSECUTOR=1.
 set -euo pipefail
@@ -49,6 +50,20 @@ if [ -z "$EXSC" ]; then
   fi
 fi
 FASMG="${FASMG:-$(command -v fasmg || true)}"
+usable "$FASMG" || FASMG=""
+if [ -z "$FASMG" ]; then
+  if command -v nix >/dev/null 2>&1; then
+    echo "building the pinned fasmg assembler (nix build .#fasmg) ..." >&2
+    if nix build "$ROOT#fasmg" --no-link --print-out-paths >"$WORK/fasmg" 2>"$WORK/fasmglog"; then
+      FASMG="$(cat "$WORK/fasmg")/bin/fasmg"
+    else
+      sed 's/^/  /' "$WORK/fasmglog" >&2 || true
+      skip "could not build .#fasmg"
+    fi
+  else
+    skip "no usable fasmg (set \$FASMG); it assembles exsc's output"
+  fi
+fi
 usable "$FASMG" || skip "no usable fasmg (set \$FASMG); it assembles exsc's output"
 
 if [ -z "${INCLUDE:-}" ] || [ ! -d "${INCLUDE:-/nonexistent}" ]; then

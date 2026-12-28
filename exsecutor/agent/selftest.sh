@@ -16,8 +16,9 @@
 #   5. a corrupt frame exits non-zero (the driver fails loudly).
 #
 # Toolchain resolution mirrors exsecutor/certify.sh: $EXSC / $FASMG, then PATH,
-# then `nix build .#exsc` / `.#fasmg-x86`.  Missing any of it SKIPS (exit 0) in
-# a plain checkout and FAILS loudly under PUNCTIM_REQUIRE_EXSECUTOR=1 (CI).
+# then `nix build .#exsc` / `.#fasmg` / `.#fasmg-x86`.  Missing any of it SKIPS
+# (exit 0) in a plain checkout and FAILS loudly under
+# PUNCTIM_REQUIRE_EXSECUTOR=1 (CI).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,6 +50,20 @@ if [ -z "$EXSC" ]; then
   fi
 fi
 FASMG="${FASMG:-$(command -v fasmg || true)}"
+usable "$FASMG" || FASMG=""
+if [ -z "$FASMG" ]; then
+  if command -v nix >/dev/null 2>&1; then
+    echo "building the pinned fasmg assembler (nix build .#fasmg) ..." >&2
+    if nix build "$ROOT#fasmg" --no-link --print-out-paths >"$WORK/fasmg" 2>"$WORK/fasmglog"; then
+      FASMG="$(cat "$WORK/fasmg")/bin/fasmg"
+    else
+      sed 's/^/  /' "$WORK/fasmglog" >&2 || true
+      skip "could not build .#fasmg"
+    fi
+  else
+    skip "no usable fasmg (set \$FASMG); it assembles exsc's output"
+  fi
+fi
 usable "$FASMG" || skip "no usable fasmg (set \$FASMG); it assembles exsc's output"
 
 if [ -z "${INCLUDE:-}" ] || [ ! -d "${INCLUDE:-/nonexistent}" ]; then

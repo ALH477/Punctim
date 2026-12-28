@@ -1090,12 +1090,16 @@ jobs:
         env:
           PUNCTIM_REQUIRE_EXSECUTOR: "1"   # a missing toolchain fails here, never skips
         run: |
-          nix shell nixpkgs#fasmg --command ./exsecutor/certify.sh 2>&1 | tee /tmp/cert.log
+          nix shell nixpkgs#fasmg --command bash -c '
+            ./exsecutor/certify.sh
+            ./exsecutor/agent/selftest.sh
+          ' 2>&1 | tee /tmp/cert.log
           grep -q "certificate: 246/246 vectors" /tmp/cert.log \
             || { echo "::error::in-tree Exsecutor codec did not report 246/246"; exit 1; }
           grep -q "superpack: 7/7 cases" /tmp/cert.log \
             || { echo "::error::in-tree Exsecutor SuperPack did not report 7/7"; exit 1; }
-          ./exsecutor/agent/selftest.sh
+          grep -q "Exsecutor presence agent: CERTIFIED" /tmp/cert.log \
+            || { echo "::error::in-tree Exsecutor presence agent selftest did not certify"; exit 1; }
 
       # `if: always()` so this still reports when the step above fails — without it
       # a failure upstream of here skips it, and the mutation result goes unseen.
