@@ -101,12 +101,16 @@ class StatusBar(Static):
     backend = reactive("echo")
     graph_type = reactive("base")
     channel = reactive("cli")
+    policy = reactive("chat-community")
+    audio = reactive("vad:idle")
+    alerts = reactive(0)
 
     def render(self) -> str:
         return (
             f" backend=[yellow]{self.backend}[/yellow] "
-            f"graph=[green]{self.graph_type}[/green] "
-            f"channel=[magenta]{self.channel}[/magenta] "
+            f"policy=[cyan]{self.policy}[/cyan] "
+            f"audio=[green]{self.audio}[/green] "
+            f"alerts=[red]{self.alerts}[/red] "
         )
 
 
@@ -153,6 +157,9 @@ class AgentTUI(App):
     BINDINGS = [
         Binding("ctrl+b", "cycle_backend", "Backend"),
         Binding("ctrl+e", "toggle_escalate", "Escalate"),
+        Binding("ctrl+p", "cycle_policy", "Policy"),
+        Binding("ctrl+a", "approve_alert", "Approve"),
+        Binding("ctrl+d", "dismiss_alert", "Dismiss"),
         Binding("ctrl+g", "cycle_graph", "Graph"),
         Binding("ctrl+s", "mesh_status", "Status"),
         Binding("ctrl+t", "toggle_sierpinski", "Sierpinski"),
@@ -173,6 +180,9 @@ class AgentTUI(App):
         self._seen_events = 0
         self._seen_chat = 0
         self._escalate_next = False
+        self._policies = ["family-safe", "game-server", "chat-community"]
+        self._policy_idx = 2
+        self._seen_alerts: set[str] = set()
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -199,6 +209,9 @@ class AgentTUI(App):
         from langgraph_agents.llm_node import describe_backend
         status.backend = describe_backend(self.backends_list[self.backends_idx])
         status.graph_type = self.graphs_list[self.graphs_idx]
+        status.policy = self._policies[self._policy_idx]
+        from langgraph_agents.audio_pipeline import make_transcriber
+        status.audio = str(make_transcriber().status().get("stt", "disabled"))
 
         # Sierpinski banner
         if self.show_banner:
@@ -266,6 +279,16 @@ class AgentTUI(App):
             self._log("status" if kind != "anomaly" else "error",
                       json.dumps({k: ev[k] for k in ev if k != "_key"}))
         self._seen_events = len(events)
+        pending = self._watch.audits(status="pending")
+        status = self.query_one("#status", StatusBar)
+        status.alerts = len(pending)
+        for rec in pending:
+            key = rec.get("_key", "")
+            if key in self._seen_alerts:
+                continue
+            self._seen_alerts.add(key)
+            if rec.get("child_safety") or rec.get("severity") in ("high", "critical"):
+                self._log("error", f"ALERT {rec.get('severity')} {rec.get('category')}: {rec.get('rationale')}")
 
     @work(thread=True)
     def process_message(self, text: str) -> None:
@@ -317,6 +340,30 @@ class AgentTUI(App):
     def action_toggle_escalate(self) -> None:
         self._escalate_next = True
         self._log("system", "Next message escalates to the decision-maker backend")
+
+    def action_cycle_policy(self) -> None:
+        self._policy_idx = (self._policy_idx + 1) % len(self._policies)
+        policy = self._policies[self._policy_idx]
+        status = self.query_one("#status", StatusBar)
+        status.policy = policy
+        self._log("system", f"Policy → {policy}")
+
+    def _set_latest_alert(self, status_name: str) -> None:
+        if not self._watch:
+            return
+        pending = self._watch.audits(status="pending")
+        if not pending:
+            self._log("system", "No pending moderation alerts")
+            return
+        key = pending[-1]["_key"]
+        self._watch.set_audit_status(key, status_name)
+        self._log("system", f"Alert {key} → {status_name}")
+
+    def action_approve_alert(self) -> None:
+        self._set_latest_alert("approved")
+
+    def action_dismiss_alert(self) -> None:
+        self._set_latest_alert("dismissed")
 
     def action_cycle_graph(self) -> None:
         self.graphs_idx = (self.graphs_idx + 1) % len(self.graphs_list)

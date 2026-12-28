@@ -12,6 +12,7 @@ scan by sits at the END of the key.
   {seq:08d}@{kind}@{thread}@watch     event
   {thread}@live@watch                 live status JSON
   {seq:08d}@{role}@{thread}@chat      chat turn
+  {seq:08d}@{status}@{thread}@audit   moderation audit record
 
 The certified DeModFrame codec is imported from python/MCP/wirelab_core.py
 and is never mixed with LLM or TUI capabilities.
@@ -140,6 +141,37 @@ class WatchStore:
             items.append({"key": key.decode(), "role": role, "content": val.decode(errors="replace")})
         items.sort(key=lambda m: m["key"])
         return items
+
+    def audit(self, record: dict[str, Any]) -> str:
+        seq = self._next()
+        status = str(record.get("status") or "pending")
+        key = f"{seq:08d}@{status}@{self.thread}@audit"
+        self.db.insert(key, json.dumps(record, sort_keys=True).encode())
+        return key
+
+    def audits(self, status: str = "") -> list[dict[str, Any]]:
+        suffix = f"@{self.thread}@audit"
+        rows = self.db.search(suffix)
+        out = []
+        for key, val in rows:
+            try:
+                item = json.loads(val.decode())
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            item["_key"] = key.decode()
+            if status and item.get("status") != status:
+                continue
+            out.append(item)
+        out.sort(key=lambda e: e.get("_key", ""))
+        return out
+
+    def set_audit_status(self, key: str, status: str) -> None:
+        raw = self.db.get(key)
+        if not raw:
+            raise KeyError(key)
+        item = json.loads(raw.decode())
+        item["status"] = status
+        self.db.insert(key, json.dumps(item, sort_keys=True).encode())
 
     def snapshot_for_llm(self, limit: int = 20) -> str:
         """Compact digest for the LLM — not a raw frame dump."""

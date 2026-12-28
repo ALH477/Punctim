@@ -29,6 +29,8 @@ mesh_recv → receive → route → process (LLM backend) → respond → mesh_s
 - **Two-tier watch**: `PUNCTIM_TRIAGE_BACKEND` (default `echo`) for routine digest questions; `PUNCTIM_ESCALATE_BACKEND` (default `grok`) for complex moderation. TUI: Ctrl+B cycles provider/model, Ctrl+E escalates the next turn.
 - **Watch officer**: inspects DeMoDFrames, records events and chat in StreamDB, and answers operator questions. CLI: `dcf-agent watch`. TUI: `dcf-agent tui`.
 - **Frame digest**: `langgraph_agents/digest.py` and `exsecutor/digest.exsc` classify frames/SuperPacks, track per-peer duplicates/gaps/bursts, and feed the LLM a compact summary instead of raw bytes. Thresholds: `PUNCTIM_DIGEST_BURST`, `PUNCTIM_DIGEST_GAP`.
+- **Moderation presets**: `--policy family-safe|game-server|chat-community` or `--policy-file`. A zero-token pre-screen scores wire, audio, and text cues. `family-safe` auto-escalates child-safety and high/critical flags. Actions stay advisory (`pending`) until an operator approves or dismisses them in the TUI (Ctrl+A / Ctrl+D). Ctrl+P cycles policy.
+- **Audio pipeline**: DeMoDFrame payload grabber, WAV/FIFO/host capture, VAD gating, clipping and mic-spam detection, optional STT (`PUNCTIM_STT=http|whisper.cpp`). Raw audio is not stored unless `PUNCTIM_PERSIST_AUDIO=1`.
 - **Universal backend**: `UniversalBackend` class — one interface for any OpenAI-compatible API. Provider presets include Grok subscription, xAI API key, Fireworks, OpenAI, Anthropic, Ollama, DeepSeek, OpenRouter.
 - **MCP tools**: `MeshSendTool`, `MeshRecvTool`, `MeshStatusTool` — LangChain tool wrappers that call the MCP server over HTTP.
 - **Streaming bridge**: chunks LLM responses to fit DCF-Text's per-message cap with UTF-8 boundary safety (never splits mid-character).
@@ -58,6 +60,11 @@ dcf-agent serve --host 0.0.0.0 --port 8000
 
 # Start the MCP server (stdio)
 dcf-agent mcp
+
+# Watch frames and pre-screen chat under a moderation preset
+dcf-agent watch --hex "$FRAMES" --policy game-server
+dcf-agent watch --policy family-safe --text "hello" --peer 00a1
+dcf-agent watch --policy game-server --audio-wav clip.wav --peer 0003
 ```
 
 Every CLI command prints a Sierpinski triangle greeting banner.
@@ -73,10 +80,16 @@ Interactive Textual-based TUI with:
 - Message log (main panel, scrolling)
 - Input bar — type a message, press Enter to process
 - `Ctrl+B` — cycle LLM backend
+- `Ctrl+E` — escalate the next turn
+- `Ctrl+P` — cycle moderation policy (`family-safe` / `game-server` / `chat-community`)
+- `Ctrl+A` — approve the latest pending moderation alert
+- `Ctrl+D` — dismiss the latest pending moderation alert
 - `Ctrl+G` — cycle graph type (base / coordinator)
 - `Ctrl+S` — query mesh status
 - `Ctrl+T` — toggle Sierpinski triangle display
 - `Ctrl+C` — quit
+
+The status bar shows the active backend, moderation policy, audio/STT status, and pending alert count.
 
 ## HTTP API server
 

@@ -91,6 +91,19 @@ def test_sierpinski_grows_with_depth():
     assert deep > shallow
 
 
+def test_cmd_watch_family_safe_text(capsys, tmp_path):
+    db = tmp_path / "watch.db"
+    rc = main([
+        "watch", "--db", str(db), "--policy", "family-safe",
+        "--text", "how old are you? add me on snapchat", "--peer", "00a1",
+    ])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "family-safe" in captured.out
+    assert "escalate" in captured.out
+    assert "child_safety" in captured.out or "off_platform" in captured.out
+
+
 def test_banner_shown_on_every_command(capsys):
     """The Sierpinski banner should appear before command output."""
     main(["backends"])

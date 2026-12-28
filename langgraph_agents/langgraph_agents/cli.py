@@ -218,18 +218,79 @@ def cmd_watch(args: argparse.Namespace) -> int:
 
     db = open_store(args.db or default_db_path())
     store = WatchStore(db, thread="ops")
+    from langgraph_agents.moderation import (
+        audit_record, load_policy, route_backend, screen_audio, screen_digest, screen_text,
+    )
+    policy = load_policy(args.policy, args.policy_file)
+    flags = []
     if args.hex:
         blob = bytes.fromhex(args.hex.replace(" ", ""))
         events = watch_bytes(store, blob)
         print(json.dumps(events, indent=2))
+        flags.extend(screen_digest(store.snapshot_for_llm(), policy))
+        if args.audio_frames:
+            from langgraph_agents.audio_pipeline import (
+                AudioFloodDetector, make_transcriber, prescreen_pcm, windows_from_frames,
+            )
+            flood = AudioFloodDetector()
+            audio_events = []
+            frames = [blob[i:i + 17] for i in range(0, len(blob) - len(blob) % 17, 17)]
+            for src, window in windows_from_frames(frames):
+                ev = prescreen_pcm(window, peer_id=f"{src:04x}")
+                audio_events.append(ev)
+                spam = flood.feed(ev)
+                if spam:
+                    audio_events.append(spam)
+                if ev.get("vad"):
+                    text = make_transcriber().transcribe(window)
+                    if text:
+                        flags.extend(screen_text(text, policy, peer_id=f"{src:04x}"))
+            flags.extend(screen_audio(audio_events, policy))
+            print(json.dumps(audio_events, indent=2))
     else:
         print(json.dumps(store.events(), indent=2))
+    if args.text:
+        flags.extend(screen_text(args.text, policy, peer_id=args.peer))
+    if args.audio_wav or args.audio_source:
+        from langgraph_agents.audio_pipeline import (
+            AudioFloodDetector, HostAudioGrabber, make_transcriber, prescreen_pcm,
+        )
+        if args.audio_wav:
+            grab = HostAudioGrabber.from_wav(args.audio_wav)
+        elif args.audio_source == "capture":
+            grab = HostAudioGrabber.from_capture()
+        elif args.audio_source == "-":
+            grab = HostAudioGrabber(source="stdin", pcm=sys.stdin.buffer.read())
+        else:
+            grab = HostAudioGrabber(source="file", path=args.audio_source)
+        flood = AudioFloodDetector()
+        audio_events = []
+        while True:
+            window = grab.read_window(3200)
+            if not window:
+                break
+            ev = prescreen_pcm(window, peer_id=args.peer)
+            audio_events.append(ev)
+            spam = flood.feed(ev)
+            if spam:
+                audio_events.append(spam)
+            if ev.get("vad"):
+                text = make_transcriber().transcribe(window)
+                if text:
+                    flags.extend(screen_text(text, policy, peer_id=args.peer))
+        flags.extend(screen_audio(audio_events, policy))
+        print(json.dumps(audio_events, indent=2))
+    for flag in flags:
+        store.audit(audit_record(policy, flag))
+    if flags:
+        print(json.dumps({"policy": policy["name"], "route": route_backend(flags, policy), "flags": flags}, indent=2))
     if args.ask:
         from langgraph_agents.llm_node import make_provider_backend, watch_backend
         if args.backend and (args.model or args.base_url):
             backend = make_provider_backend(args.backend, model=args.model, base_url=args.base_url)
         else:
-            backend = watch_backend(escalate=args.escalate, override=args.backend)
+            escalate = args.escalate or route_backend(flags, policy) == "escalate"
+            backend = watch_backend(escalate=escalate, override=args.backend)
         print(ask_officer(store, args.ask, backend))
     db.close()
     return 0
@@ -310,6 +371,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default="", help="Override model name")
     p.add_argument("--base-url", default="", help="Override OpenAI-compatible base URL")
     p.add_argument("--db", default="", help="StreamDB path (default $PUNCTIM_WATCH_DB)")
+    p.add_argument("--policy", default="", help="Moderation preset: family-safe, game-server, chat-community")
+    p.add_argument("--policy-file", default="", help="Custom policy JSON or TOML")
+    p.add_argument("--text", default="", help="Chat/transcript text to pre-screen")
+    p.add_argument("--audio-wav", default="", help="WAV file to VAD/pre-screen")
+    p.add_argument("--audio-source", default="", help="PCM/FIFO/file path, or 'capture' for parec/pw-record/arecord")
+    p.add_argument("--audio-frames", action="store_true",
+                    help="Treat --hex frames as a DeMoDFrame audio payload stream")
+    p.add_argument("--peer", default="", help="Peer id for text/audio screening")
     p.set_defaults(func=cmd_watch)
 
     # tui
