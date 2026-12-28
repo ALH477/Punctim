@@ -1,5 +1,9 @@
 # Punctim
 
+![Puncti-chan, official mascot of Punctim, carrying the 32-byte Super Pack dual frame made of Frame A (17 bytes) and Frame B (17 bytes)](assets/puncti-chan.png)
+
+**Puncti-chan** is the official mascot of Punctim. She carries the Super Pack: a 32-byte dual frame holding two 17-byte frames.
+
 <img width="1254" height="1254" alt="image" src="https://github.com/user-attachments/assets/69549629-d990-4192-befd-931a94b14c43" />
 
 
