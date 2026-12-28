@@ -108,14 +108,14 @@ class UniversalBackend:
     def __call__(self, messages: list[dict]) -> str:
         """Make a chat completion call. Returns the response text."""
         import httpx
-        if not self.api_key:
-            raise ValueError(f"No API key for {self.base_url}")
         if not self.model:
             raise ValueError(f"No model specified for {self.base_url}")
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
+        headers = {"Content-Type": "application/json"}
+        # Local FOSS servers (Ollama, llama.cpp, vLLM) often need no key.
+        # Never attach a Grok subscription bearer here — that token is
+        # reserved for grok.com / x.ai HTTPS hosts in grok_subscription.py.
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
         headers.update(self.extra_headers)
         resp = httpx.post(
             f"{self.base_url}/chat/completions",
@@ -168,8 +168,35 @@ PROVIDER_PRESETS: dict[str, dict] = {
     },
     "ollama": {
         "base_url": "http://127.0.0.1:11434/v1",
+        "base_url_env": "OLLAMA_BASE_URL",
+        "model_env": "OLLAMA_MODEL",
         "api_key_env": "",
         "default_model": "llama3",
+        "kind": "local",
+    },
+    "llamacpp": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "base_url_env": "LLAMACPP_BASE_URL",
+        "model_env": "LLAMACPP_MODEL",
+        "api_key_env": "LLAMACPP_API_KEY",
+        "default_model": "local",
+        "kind": "local",
+    },
+    "vllm": {
+        "base_url": "http://127.0.0.1:8000/v1",
+        "base_url_env": "VLLM_BASE_URL",
+        "model_env": "VLLM_MODEL",
+        "api_key_env": "VLLM_API_KEY",
+        "default_model": "local",
+        "kind": "local",
+    },
+    "openai-compat": {
+        "base_url": "",
+        "base_url_env": "OPENAI_COMPAT_BASE_URL",
+        "model_env": "OPENAI_COMPAT_MODEL",
+        "api_key_env": "OPENAI_COMPAT_API_KEY",
+        "default_model": "local",
+        "kind": "local",
     },
     "deepseek": {
         "base_url": "https://api.deepseek.com/v1",
@@ -207,11 +234,27 @@ def make_provider_backend(
             f"Unknown provider: {provider!r}. "
             f"Available: {list(PROVIDER_PRESETS)}"
         )
-    url = base_url or preset["base_url"]
+    if provider == "grok":
+        from langgraph_agents.grok_subscription import GrokSubscriptionBackend
+        return GrokSubscriptionBackend(
+            base_url=base_url or preset["base_url"],
+            model=model or os.environ.get("GROK_MODEL") or preset["default_model"],
+            token=api_key,
+        )
+    url = base_url or (
+        os.environ.get(preset.get("base_url_env", ""), "") if preset.get("base_url_env") else ""
+    ) or preset["base_url"]
+    if not url:
+        raise ValueError(
+            f"Provider {provider!r} needs a base URL "
+            f"(pass base_url or set {preset.get('base_url_env') or 'base_url'})"
+        )
     key = api_key
-    if not key and preset["api_key_env"]:
+    if not key and preset.get("api_key_env"):
         key = os.environ.get(preset["api_key_env"], "")
-    mdl = model or preset["default_model"]
+    mdl = model or (
+        os.environ.get(preset.get("model_env", ""), "") if preset.get("model_env") else ""
+    ) or preset["default_model"]
     extra = preset.get("extra_headers")
     return UniversalBackend(
         base_url=url,
@@ -254,19 +297,60 @@ def register_from_config(providers: list[dict]) -> None:
         register_provider(name, backend)
 
 
+def _preset_caller(name: str) -> Callable[[list[dict]], str]:
+    def _call(messages: list[dict]) -> str:
+        return make_provider_backend(name)(messages)
+    _call.__name__ = f"{name.replace('-', '_')}_backend"
+    _call.__doc__ = f"Preset backend for {name}."
+    return _call
+
+
 BACKENDS: dict[str, Callable[[list[dict]], str]] = {
     "echo": echo_backend,
     "grok": grok_backend,
     "xai": xai_backend,
     "glm5p2": fireworks_backend,
 }
+for _preset_name in (
+    "ollama", "llamacpp", "vllm", "openai-compat",
+    "openai", "anthropic", "openrouter", "deepseek", "fireworks",
+):
+    BACKENDS.setdefault(_preset_name, _preset_caller(_preset_name))
 
 
 def get_backend(name: str) -> Callable[[list[dict]], str]:
     """Look up a backend by name. Raises ValueError for unknown names."""
-    if name not in BACKENDS:
-        raise ValueError(f"Unknown LLM backend: {name!r}. Available: {list(BACKENDS)}")
-    return BACKENDS[name]
+    if name in BACKENDS:
+        return BACKENDS[name]
+    if name in PROVIDER_PRESETS:
+        return make_provider_backend(name)
+    raise ValueError(f"Unknown LLM backend: {name!r}. Available: {list_backends()}")
+
+
+def watch_backend(escalate: bool = False, override: str = "") -> Callable[[list[dict]], str]:
+    """Two-tier watch routing: local/FOSS triage, stronger model on escalate.
+
+    ``PUNCTIM_TRIAGE_BACKEND`` (default ``echo``) handles routine digest
+    questions. ``PUNCTIM_ESCALATE_BACKEND`` (default ``grok``) is the
+    decision-maker for complex moderation. ``override`` wins when set.
+    """
+    if override:
+        return get_backend(override)
+    if escalate:
+        return get_backend(os.environ.get("PUNCTIM_ESCALATE_BACKEND", "grok"))
+    return get_backend(os.environ.get("PUNCTIM_TRIAGE_BACKEND", "echo"))
+
+
+def describe_backend(name: str) -> str:
+    """Human-readable provider/model line for the TUI status bar."""
+    preset = PROVIDER_PRESETS.get(name, {})
+    model = ""
+    if preset.get("model_env"):
+        model = os.environ.get(preset["model_env"], "")
+    model = model or preset.get("default_model", "")
+    if name == "grok":
+        model = os.environ.get("GROK_MODEL", model or "grok-4")
+    return f"{name}/{model}" if model else name
 
 
 def list_backends() -> list[str]:

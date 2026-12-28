@@ -25,7 +25,8 @@ mesh_recv → receive → route → process (LLM backend) → respond → mesh_s
 ```
 
 - **State graph**: LangGraph `StateGraph` with `AgentState` (messages, channel, sender, routing_decision, response, metadata).
-- **LLM backends**: `echo` (test), `grok` (Grok **subscription** API at `cli-chat-proxy.grok.com`), `xai` (metered `api.x.ai` key), `glm5p2` (Fireworks GLM-5p2).
+- **LLM backends**: `echo` (test), local FOSS (`ollama`, `llamacpp`, `vllm`, `openai-compat`), hosted (`grok` subscription, `xai`, `openai`, `anthropic`, `openrouter`), `glm5p2`.
+- **Two-tier watch**: `PUNCTIM_TRIAGE_BACKEND` (default `echo`) for routine digest questions; `PUNCTIM_ESCALATE_BACKEND` (default `grok`) for complex moderation. TUI: Ctrl+B cycles provider/model, Ctrl+E escalates the next turn.
 - **Watch officer**: inspects DeMoDFrames, records events and chat in StreamDB, and answers operator questions. CLI: `dcf-agent watch`. TUI: `dcf-agent tui`.
 - **Frame digest**: `langgraph_agents/digest.py` and `exsecutor/digest.exsc` classify frames/SuperPacks, track per-peer duplicates/gaps/bursts, and feed the LLM a compact summary instead of raw bytes. Thresholds: `PUNCTIM_DIGEST_BURST`, `PUNCTIM_DIGEST_GAP`.
 - **Universal backend**: `UniversalBackend` class — one interface for any OpenAI-compatible API. Provider presets include Grok subscription, xAI API key, Fireworks, OpenAI, Anthropic, Ollama, DeepSeek, OpenRouter.
@@ -132,9 +133,14 @@ Exposes 7 MCP tools over stdio for any MCP client (Hermes, Claude, etc.):
 | `anthropic` | claude-sonnet-4 | `ANTHROPIC_API_KEY` |
 | `grok` | grok-4 | `GROK_ACCESS_TOKEN` or `~/.grok/auth.json` (`grok login`) |
 | `xai` | grok-4 | `XAI_API_KEY` |
-| `ollama` | llama3 | (none — local) |
+| `ollama` | llama3 | (none — local; `OLLAMA_BASE_URL`, `OLLAMA_MODEL`) |
+| `llamacpp` | local | optional `LLAMACPP_API_KEY`; `LLAMACPP_BASE_URL` default `http://127.0.0.1:8080/v1` |
+| `vllm` | local | optional `VLLM_API_KEY`; `VLLM_BASE_URL` default `http://127.0.0.1:8000/v1` |
+| `openai-compat` | local | `OPENAI_COMPAT_BASE_URL` required; key optional |
 | `deepseek` | deepseek-chat | `DEEPSEEK_API_KEY` |
 | `openrouter` | openai/gpt-4o | `OPENROUTER_API_KEY` |
+
+Local FOSS servers need no API key. A Grok subscription bearer is never attached to those hosts.
 
 Register custom providers at runtime via `agents.jsonc`:
 

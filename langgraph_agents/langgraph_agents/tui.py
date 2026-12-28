@@ -152,6 +152,7 @@ class AgentTUI(App):
 
     BINDINGS = [
         Binding("ctrl+b", "cycle_backend", "Backend"),
+        Binding("ctrl+e", "toggle_escalate", "Escalate"),
         Binding("ctrl+g", "cycle_graph", "Graph"),
         Binding("ctrl+s", "mesh_status", "Status"),
         Binding("ctrl+t", "toggle_sierpinski", "Sierpinski"),
@@ -171,6 +172,7 @@ class AgentTUI(App):
         self._watch = None
         self._seen_events = 0
         self._seen_chat = 0
+        self._escalate_next = False
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -194,7 +196,8 @@ class AgentTUI(App):
             self.backends_list = ["echo"]
 
         status = self.query_one("#status", StatusBar)
-        status.backend = self.backends_list[self.backends_idx]
+        from langgraph_agents.llm_node import describe_backend
+        status.backend = describe_backend(self.backends_list[self.backends_idx])
         status.graph_type = self.graphs_list[self.graphs_idx]
 
         # Sierpinski banner
@@ -209,7 +212,7 @@ class AgentTUI(App):
 
         self._log("system", f"Backends: {', '.join(self.backends_list)}")
         self._log("system", f"Mesh URL: {self.mesh_url}")
-        self._log("system", "Ask about frames, peers, anomalies. Ctrl+B backend | Ctrl+C quit")
+        self._log("system", "Ask about frames, peers, anomalies. Ctrl+B backend | Ctrl+E escalate next | Ctrl+C quit")
 
         # Focus the input
         self.query_one("#msg-input", Input).focus()
@@ -268,11 +271,17 @@ class AgentTUI(App):
     def process_message(self, text: str) -> None:
         """Ask the watch officer; persist the turn in StreamDB."""
         backend_name = self.backends_list[self.backends_idx]
+        escalate = self._escalate_next
+        self._escalate_next = False
         self._log("user", text)
         try:
-            from langgraph_agents.llm_node import get_backend
+            from langgraph_agents.llm_node import get_backend, watch_backend
             from langgraph_agents.watch import ask_officer
-            backend = get_backend(backend_name)
+            # Selected backend wins; Ctrl+E escalates this one turn to the
+            # stronger decision-maker (PUNCTIM_ESCALATE_BACKEND, default grok).
+            backend = watch_backend(escalate=True) if escalate else get_backend(backend_name)
+            if escalate:
+                self._log("system", "Escalated this turn to the decision-maker backend")
             if self._watch:
                 response = ask_officer(self._watch, text, backend)
             else:
@@ -301,8 +310,13 @@ class AgentTUI(App):
         self.backends_idx = (self.backends_idx + 1) % len(self.backends_list)
         backend = self.backends_list[self.backends_idx]
         status = self.query_one("#status", StatusBar)
-        status.backend = backend
-        self._log("system", f"Backend → {backend}")
+        from langgraph_agents.llm_node import describe_backend
+        status.backend = describe_backend(backend)
+        self._log("system", f"Backend → {describe_backend(backend)}")
+
+    def action_toggle_escalate(self) -> None:
+        self._escalate_next = True
+        self._log("system", "Next message escalates to the decision-maker backend")
 
     def action_cycle_graph(self) -> None:
         self.graphs_idx = (self.graphs_idx + 1) % len(self.graphs_list)

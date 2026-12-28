@@ -123,20 +123,21 @@ def cmd_agents(args: argparse.Namespace) -> int:
 
 def cmd_backends(args: argparse.Namespace) -> int:
     """List available LLM backends."""
-    from langgraph_agents.llm_node import BACKENDS
+    from langgraph_agents.llm_node import BACKENDS, describe_backend
 
     console, Table, *_ = _try_rich_print()
     if console and Table:
         table = Table(title="Available LLM Backends")
         table.add_column("Name", style="cyan")
+        table.add_column("Provider/model", style="green")
         table.add_column("Function", style="dim")
         for name, fn in sorted(BACKENDS.items()):
-            table.add_row(name, f"{fn.__module__}.{fn.__name__}")
+            table.add_row(name, describe_backend(name), f"{fn.__module__}.{fn.__name__}")
         console.print(table)
     else:
         print("Available LLM backends:")
         for name, fn in sorted(BACKENDS.items()):
-            print(f"  {name:<12} ({fn.__module__}.{fn.__name__})")
+            print(f"  {name:<16} {describe_backend(name):<24} ({fn.__module__}.{fn.__name__})")
     return 0
 
 
@@ -145,6 +146,10 @@ def cmd_chat(args: argparse.Namespace) -> int:
     from langgraph_agents.agent_graph import build_agent_graph
     from langgraph_agents.coordinator import build_coordinator_graph
 
+    if args.model or args.base_url:
+        from langgraph_agents.llm_node import make_provider_backend, register_provider
+        register_provider(args.backend, make_provider_backend(
+            args.backend, model=args.model, base_url=args.base_url))
     if args.graph == "coordinator":
         graph = build_coordinator_graph()
     else:
@@ -209,7 +214,6 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_watch(args: argparse.Namespace) -> int:
     """Inspect frames into StreamDB and optionally ask the watch officer."""
-    from langgraph_agents.llm_node import get_backend
     from langgraph_agents.watch import WatchStore, ask_officer, default_db_path, open_store, watch_bytes
 
     db = open_store(args.db or default_db_path())
@@ -221,7 +225,12 @@ def cmd_watch(args: argparse.Namespace) -> int:
     else:
         print(json.dumps(store.events(), indent=2))
     if args.ask:
-        print(ask_officer(store, args.ask, get_backend(args.backend)))
+        from langgraph_agents.llm_node import make_provider_backend, watch_backend
+        if args.backend and (args.model or args.base_url):
+            backend = make_provider_backend(args.backend, model=args.model, base_url=args.base_url)
+        else:
+            backend = watch_backend(escalate=args.escalate, override=args.backend)
+        print(ask_officer(store, args.ask, backend))
     db.close()
     return 0
 
@@ -270,7 +279,10 @@ def build_parser() -> argparse.ArgumentParser:
     # chat
     p = sub.add_parser("chat", help="One-shot: send a message, get response")
     p.add_argument("message", help="Message text to send")
-    p.add_argument("--backend", default="echo", help="LLM backend (echo, grok, xai, glm5p2)")
+    p.add_argument("--backend", default="echo",
+                    help="LLM backend (echo, grok, xai, ollama, llamacpp, vllm, openai-compat, openai, anthropic, openrouter, glm5p2)")
+    p.add_argument("--model", default="", help="Override model name for the selected backend")
+    p.add_argument("--base-url", default="", help="Override OpenAI-compatible base URL")
     p.add_argument("--graph", default="base", choices=["base", "coordinator"],
                     help="Graph type (base or coordinator)")
     p.add_argument("--channel", default="cli", help="DCF channel name")
@@ -292,7 +304,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("watch", help="Inspect DeMoDFrame bytes and record StreamDB watch events")
     p.add_argument("--hex", default="", help="Hex-encoded frame bytes (17-byte units)")
     p.add_argument("--ask", default="", help="Ask the watch officer about recorded events")
-    p.add_argument("--backend", default="echo", help="LLM backend for --ask")
+    p.add_argument("--backend", default="", help="LLM backend for --ask (default: triage backend)")
+    p.add_argument("--escalate", action="store_true",
+                    help="Use the escalation backend (default grok) for this question")
+    p.add_argument("--model", default="", help="Override model name")
+    p.add_argument("--base-url", default="", help="Override OpenAI-compatible base URL")
     p.add_argument("--db", default="", help="StreamDB path (default $PUNCTIM_WATCH_DB)")
     p.set_defaults(func=cmd_watch)
 

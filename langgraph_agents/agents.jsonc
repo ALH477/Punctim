@@ -40,6 +40,11 @@
       "name": "ollama-local",
       "provider": "ollama",
       "model": "llama3"
+    },
+    {
+      "name": "llamacpp-local",
+      "provider": "llamacpp",
+      "model": "local"
     }
   ],
   "mesh_server": {
