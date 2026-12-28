@@ -65,10 +65,11 @@ echo "exsc:    $EXSC"
 echo "fasmg:   $FASMG"
 
 # ── 1. compile ───────────────────────────────────────────────────────────────
-# The unit is order-sensitive: declaration, then codec, then presence, then
-# driver.
+# The unit is order-sensitive: the certified declaration and codec (single
+# source of truth in exsecutor/), then presence, then the stdio driver.
+CODEC="$(cd "$HERE/.." && pwd)"
 "$EXSC" aedifica --hospes x86_64-linux \
-    "$HERE/demodframe.exsc" "$HERE/codex.exsc" "$HERE/presence.exsc" "$HERE/driver.exsc" \
+    "$CODEC/demodframe.exsc" "$CODEC/codex.exsc" "$HERE/presence.exsc" "$HERE/driver.exsc" \
     -o "$WORK/agent.asm" >"$WORK/exsclog" 2>&1 \
   || { echo "FAIL: exsc refused the agent unit:" >&2; sed 's/^/  /' "$WORK/exsclog" >&2; exit 1; }
 
@@ -146,4 +147,38 @@ if [ "$rc" -eq 0 ]; then
 fi
 echo "corrupt frame: exit $rc (loud failure, as designed)"
 
-echo "Exsecutor presence agent: CERTIFIED (compiles, answers PING, deterministic)"
+# ── 6. UDP watch node (rete + horologium + fortuna) ─────────────────────────
+"$EXSC" aedifica --hospes x86_64-linux \
+    "$CODEC/demodframe.exsc" "$CODEC/codex.exsc" "$HERE/presence.exsc" "$HERE/nodus.exsc" \
+    -o "$WORK/nodus.asm" >"$WORK/noduslog" 2>&1 \
+  || { echo "FAIL: exsc refused the UDP watch node:" >&2; sed 's/^/  /' "$WORK/noduslog" >&2; exit 1; }
+"$FASMG" "$WORK/nodus.asm" "$WORK/nodus.bin" >"$WORK/nodusasm" 2>&1 \
+  || { echo "FAIL: fasmg could not assemble the UDP watch node:" >&2; sed 's/^/  /' "$WORK/nodusasm" >&2; exit 1; }
+chmod +x "$WORK/nodus.bin"
+
+python3 - "$WORK" <<'PYEOF'
+import os, socket, subprocess, sys, time
+work = sys.argv[1]
+pinger = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+pinger.bind(("127.0.0.1", 17778))
+pinger.settimeout(3)
+proc = subprocess.Popen([os.path.join(work, "nodus.bin")])
+time.sleep(0.15)
+with open(os.path.join(work, "ping.bin"), "rb") as fh:
+    ping = fh.read()
+pinger.sendto(ping, ("127.0.0.1", 17777))
+try:
+    pkt, addr = pinger.recvfrom(2048)
+except Exception as exc:
+    proc.kill()
+    raise SystemExit(f"FAIL: UDP watch node did not answer PING: {exc}")
+proc.wait(timeout=3)
+pinger.close()
+if proc.returncode != 0:
+    raise SystemExit(f"FAIL: UDP watch node exited {proc.returncode}")
+if len(pkt) != 34:
+    raise SystemExit(f"FAIL: UDP PONG is {len(pkt)} bytes, expected 34")
+print(f"UDP watch node: PONG {len(pkt)}B from {addr}")
+PYEOF
+
+echo "Exsecutor presence agent: CERTIFIED (stdio PING/PONG, UDP watch node, deterministic)"

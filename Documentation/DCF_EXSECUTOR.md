@@ -18,14 +18,13 @@ wire boundary. A field declared `u16:maior` is big-endian by construction; there
 no separate `htons`/`ntohs`-equivalent step to get right or forget.
 
 Exsecutor is also **freestanding**: no libc, no dynamic linking, and syscalls only
-from a closed allowlist enforced by `make audit`. For the DeModFrame binding
-specifically, that allowlist is exactly `read`, `write`, `exit_group` — and,
-notably, **no socket-family syscall is ever permitted**. A conformance test written
-in Exsecutor cannot open a network connection even if it wanted to; it can only
-read input, compute, and write output. That property is a natural fit for
-certifying a wire *codec* in isolation from any transport, which is exactly what
-Punctim's own certificate does (`golden_vectors.json` exercises encode/decode/CRC
-in-process, never over a socket).
+from a closed allowlist enforced by `make audit`. The 246-vector codec unit stays
+on `read`, `write`, and `exit_group` so certification never opens a socket. The
+root capability is **`Christus`** (`Mundus` was removed upstream with no alias;
+`initium(m: Mundus)` fails with `EXS-E0301`). Derived atoms now include `rete`,
+`horologium`, `fortuna`, `archivum`, and `filum`. TLS, DNS, and termios remain
+outside `rete`, so HTTPS LLM calls and a full-screen TUI live in the Python host
+(`langgraph_agents/`), not in the freestanding codec.
 
 ## The binding: entry 23
 

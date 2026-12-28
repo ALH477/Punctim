@@ -207,6 +207,25 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Inspect frames into StreamDB and optionally ask the watch officer."""
+    from langgraph_agents.llm_node import get_backend
+    from langgraph_agents.watch import WatchStore, ask_officer, default_db_path, open_store, watch_bytes
+
+    db = open_store(args.db or default_db_path())
+    store = WatchStore(db, thread="ops")
+    if args.hex:
+        blob = bytes.fromhex(args.hex.replace(" ", ""))
+        events = watch_bytes(store, blob)
+        print(json.dumps(events, indent=2))
+    else:
+        print(json.dumps(store.events(), indent=2))
+    if args.ask:
+        print(ask_officer(store, args.ask, get_backend(args.backend)))
+    db.close()
+    return 0
+
+
 def cmd_tui(args: argparse.Namespace) -> int:
     """Launch the interactive TUI."""
     from langgraph_agents.tui import AgentTUI
@@ -251,7 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     # chat
     p = sub.add_parser("chat", help="One-shot: send a message, get response")
     p.add_argument("message", help="Message text to send")
-    p.add_argument("--backend", default="echo", help="LLM backend (echo, grok, glm5p2)")
+    p.add_argument("--backend", default="echo", help="LLM backend (echo, grok, xai, glm5p2)")
     p.add_argument("--graph", default="base", choices=["base", "coordinator"],
                     help="Graph type (base or coordinator)")
     p.add_argument("--channel", default="cli", help="DCF channel name")
@@ -268,6 +287,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mesh-url", default="http://127.0.0.1:8765",
                     help="Mesh MCP server URL")
     p.set_defaults(func=cmd_status)
+
+    # watch
+    p = sub.add_parser("watch", help="Inspect DeMoDFrame bytes and record StreamDB watch events")
+    p.add_argument("--hex", default="", help="Hex-encoded frame bytes (17-byte units)")
+    p.add_argument("--ask", default="", help="Ask the watch officer about recorded events")
+    p.add_argument("--backend", default="echo", help="LLM backend for --ask")
+    p.add_argument("--db", default="", help="StreamDB path (default $PUNCTIM_WATCH_DB)")
+    p.set_defaults(func=cmd_watch)
 
     # tui
     p = sub.add_parser("tui", help="Launch interactive TUI")

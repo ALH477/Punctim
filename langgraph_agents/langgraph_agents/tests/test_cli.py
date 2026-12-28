@@ -13,7 +13,7 @@ def test_parser_has_all_subcommands():
     cmds = set()
     for a in actions:
         cmds.update(a.choices.keys())
-    for expected in ("agents", "backends", "chat", "run", "status", "tui"):
+    for expected in ("agents", "backends", "chat", "run", "status", "tui", "watch"):
         assert expected in cmds, f"missing subcommand: {expected}"
 
 

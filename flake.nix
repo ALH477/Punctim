@@ -22,7 +22,8 @@
     # flake — `exsc` is a compiler invoked as a subprocess, never linked into the
     # LGPL library, and its Exception A puts no obligation on compiler output.
     # See LICENSING.md and Documentation/DCF_EXSECUTOR.md.
-    exsecutor = { url = "github:ALH477/exsecutor"; inputs.nixpkgs.follows = "nixpkgs"; };
+    # Pin: ALH477/exsecutor main at f1f3c87 (post-v0.4.0; Christus root capability).
+    exsecutor = { url = "github:ALH477/exsecutor/f1f3c87ec8873ac2c1c507400490753f68ee7266"; inputs.nixpkgs.follows = "nixpkgs"; };
     # GPL-3.0-only (OR DeMoD Commercial) quanta codec. Built as a SEPARATE package and
     # used by the DCF-Snake record plane via the quanta-stream / quanta-stream-decode
     # subprocesses only — never linked into the LGPL library (mere aggregation, like
@@ -91,6 +92,16 @@
         };
       in
       {
+        # Re-export upstream Exsecutor builders so this flake can compile
+        # in-tree .exsc sources without committing generated assembly or C.
+        # `buildExsecutorCProgram` is the portable C11 path (the user-facing
+        # name `buildExsecutorC11` is provided as an alias).
+        lib = {
+          inherit (exsecutor.lib) buildExsecutorProgram buildExsecutorCProgram
+            buildExsecutorPackage emitExsecutorC checkGeneratedC;
+          buildExsecutorC11 = exsecutor.lib.buildExsecutorCProgram;
+        };
+
         packages = rec {
 
           # C SDK — builds the dcfnode mesh node (ProtoMessage/UDP + Faust modem).
@@ -727,17 +738,36 @@
           # from the upstream flake, which owns the fasmg bootstrap. A STANDALONE package:
           # exsc is a COMPILER run as a separate process, never linked, so this GPL build is
           # NOT in any LGPL package's closure — the same boundary as janus-c and quanta.
-          # Its Exception A puts no licensing obligation on compiler output. Exsecutor is the
-          # 14th wire binding (conformance entry 23 certifies a DeModFrame codec written in
-          # Exsecutor against this repo's 246 vectors); the codec lives upstream and nothing
-          # is vendored here. See Documentation/DCF_EXSECUTOR.md and LICENSING.md.
+          # Its Exception A puts no licensing obligation on compiler output. The in-tree
+          # binding lives in exsecutor/ (codec + SuperPack + presence agent). See
+          # Documentation/DCF_EXSECUTOR.md and LICENSING.md.
+          #
+          # packages.<system> differs by host (upstream flake, f1f3c87):
+          #   x86_64-linux: exsc, fasmg, fasmg-x86, exsc-c11 / exsc-bootstrap
+          #   aarch64-linux / riscv64-linux: exsc (= exsc-c11), exsc-emulated
           exsc = exsecutor.packages.${system}.exsc;
 
-          # The fasmg-x86 macro package exsc's emitted assembly includes. fasmg
-          # finds it through $INCLUDE, so exposing it lets exsecutor/certify.sh
-          # supply that itself instead of inheriting it from the environment —
-          # which is the ambient state Exsecutor's own thesis argues against.
-          fasmg-x86 = exsecutor.packages.${system}.fasmg-x86;
+          # The fasmg assembler and its x86 macro package. Present on x86_64-linux;
+          # on other hosts fall back to nixpkgs fasmg, and fasmg-x86 is x86-only
+          # (the C11 backend does not need it).
+          fasmg =
+            if (exsecutor.packages.${system} ? fasmg)
+            then exsecutor.packages.${system}.fasmg
+            else pkgs.fasmg;
+          fasmg-x86 =
+            if (exsecutor.packages.${system} ? fasmg-x86)
+            then exsecutor.packages.${system}.fasmg-x86
+            else pkgs.fasmg;
+
+          exsc-c11 =
+            if (exsecutor.packages.${system} ? exsc-c11)
+            then exsecutor.packages.${system}.exsc-c11
+            else exsecutor.packages.${system}.exsc;
+          exsc-bootstrap = exsc-c11;
+          exsc-emulated =
+            if (exsecutor.packages.${system} ? exsc-emulated)
+            then exsecutor.packages.${system}.exsc-emulated
+            else exsecutor.packages.${system}.exsc;
 
           # DCF-Minecraft (Documentation/DCF_MINECRAFT_SPEC.md) — LGPL-3.0-only, plain javac.
           # core: the certified codec + Game/Text/McEvent + the UDP node (Java 21).
@@ -847,6 +877,37 @@
           default = dcf-c; # Or a collection
         };
 
+        # Compile-and-run the in-tree Exsecutor codec when the host can
+        # assemble fasmg output (x86_64-linux). Other hosts skip this check.
+        checks = pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          exsecutor-certify = pkgs.stdenv.mkDerivation {
+            pname = "punctim-exsecutor-certify";
+            version = "0";
+            src = self;
+            nativeBuildInputs = [
+              self.packages.${system}.exsc
+              self.packages.${system}.fasmg
+              pkgs.python3
+              pkgs.gcc
+            ];
+            INCLUDE = "${self.packages.${system}.fasmg-x86}";
+            buildPhase = ''
+              runHook preBuild
+              export EXSC=${self.packages.${system}.exsc}/bin/exsc
+              export FASMG=${self.packages.${system}.fasmg}/bin/fasmg
+              export INCLUDE=${self.packages.${system}.fasmg-x86}
+              export PUNCTIM_REQUIRE_EXSECUTOR=1
+              ./exsecutor/certify.sh
+              ./exsecutor/agent/selftest.sh
+              runHook postBuild
+            '';
+            installPhase = ''
+              mkdir -p $out
+              echo ok > $out/ok
+            '';
+          };
+        };
+
         # Runnable entry points for the agent-to-agent mesh feature.
         #   nix run github:ALH477/Punctim#a2a         guided setup + run
         #   nix run github:ALH477/Punctim#a2a-demo    stdlib loopback smoke test
@@ -932,9 +993,12 @@
               # and the dcf-radio (HLS + DVR) streamer.
               self.packages.${system}.dcf-ffmpeg self.packages.${system}.dcf-rec
               self.packages.${system}.dcf-radio
+              self.packages.${system}.exsc
+              self.packages.${system}.fasmg
             ];
             shellHook = ''
               export PROTOC=${protobuf}/bin/protoc
+              export INCLUDE=${self.packages.${system}.fasmg-x86}
             '';
             meta.description = "Dev shell for DCF mono repo";
           };
@@ -1065,6 +1129,28 @@
               echo "  cd langgraph_agents && pytest -v        # run tests"
             '';
             meta.description = "Punctim LangGraph agent CLI/TUI/API/MCP dev shell";
+          };
+
+          # Exsecutor binding: compiler + assembler + INCLUDE for certify.sh
+          # and the presence agent. GPL tools stay on PATH only; nothing here
+          # is linked into the LGPL library.
+          exsecutor = pkgs.mkShell {
+            packages = [
+              self.packages.${system}.exsc
+              self.packages.${system}.fasmg
+              self.packages.${system}.exsc-c11
+              pkgs.python3
+              pkgs.gcc
+            ];
+            shellHook = ''
+              export INCLUDE=${self.packages.${system}.fasmg-x86}
+              export EXSC=${self.packages.${system}.exsc}/bin/exsc
+              export FASMG=${self.packages.${system}.fasmg}/bin/fasmg
+              echo "◈ Punctim Exsecutor shell — Christus / --hospes / --emitte c"
+              echo "  ./exsecutor/certify.sh"
+              echo "  ./exsecutor/agent/selftest.sh"
+            '';
+            meta.description = "Punctim Exsecutor codec + agent shell";
           };
         };
       }

@@ -25,8 +25,10 @@ mesh_recv → receive → route → process (LLM backend) → respond → mesh_s
 ```
 
 - **State graph**: LangGraph `StateGraph` with `AgentState` (messages, channel, sender, routing_decision, response, metadata).
-- **LLM backends**: `echo` (test), `grok` (xAI), `glm5p2` (Fireworks GLM-5p2). Any OpenAI-compatible endpoint can be added.
-- **Universal backend**: `UniversalBackend` class — one interface for any OpenAI-compatible API. 7 provider presets: Fireworks, OpenAI, Anthropic, Grok, Ollama, DeepSeek, OpenRouter.
+- **LLM backends**: `echo` (test), `grok` (Grok **subscription** API at `cli-chat-proxy.grok.com`), `xai` (metered `api.x.ai` key), `glm5p2` (Fireworks GLM-5p2).
+- **Watch officer**: inspects DeMoDFrames, records events and chat in StreamDB, and answers operator questions. CLI: `dcf-agent watch`. TUI: `dcf-agent tui`.
+- **Frame digest**: `langgraph_agents/digest.py` and `exsecutor/digest.exsc` classify frames/SuperPacks, track per-peer duplicates/gaps/bursts, and feed the LLM a compact summary instead of raw bytes. Thresholds: `PUNCTIM_DIGEST_BURST`, `PUNCTIM_DIGEST_GAP`.
+- **Universal backend**: `UniversalBackend` class — one interface for any OpenAI-compatible API. Provider presets include Grok subscription, xAI API key, Fireworks, OpenAI, Anthropic, Ollama, DeepSeek, OpenRouter.
 - **MCP tools**: `MeshSendTool`, `MeshRecvTool`, `MeshStatusTool` — LangChain tool wrappers that call the MCP server over HTTP.
 - **Streaming bridge**: chunks LLM responses to fit DCF-Text's per-message cap with UTF-8 boundary safety (never splits mid-character).
 - **Coordinator graph**: prefix-based routing to specialist subgraphs. Add new specialists by registering a process function.
@@ -117,7 +119,8 @@ Exposes 7 MCP tools over stdio for any MCP client (Hermes, Claude, etc.):
 | Backend | Provider | Model |
 |---------|----------|-------|
 | `echo` | (local) | Mirrors input — for testing |
-| `grok` | xAI | grok-beta |
+| `grok` | Grok subscription (`cli-chat-proxy.grok.com`) | grok-4 |
+| `xai` | xAI developer API (`api.x.ai`) | grok-4 |
 | `glm5p2` | Fireworks | accounts/fireworks/models/glm-5p2 |
 
 ### Provider presets
@@ -127,7 +130,8 @@ Exposes 7 MCP tools over stdio for any MCP client (Hermes, Claude, etc.):
 | `fireworks` | glm-5p2 | `FIREWORKS_API_KEY` |
 | `openai` | gpt-4o | `OPENAI_API_KEY` |
 | `anthropic` | claude-sonnet-4 | `ANTHROPIC_API_KEY` |
-| `grok` | grok-beta | `XAI_API_KEY` |
+| `grok` | grok-4 | `GROK_ACCESS_TOKEN` or `~/.grok/auth.json` (`grok login`) |
+| `xai` | grok-4 | `XAI_API_KEY` |
 | `ollama` | llama3 | (none — local) |
 | `deepseek` | deepseek-chat | `DEEPSEEK_API_KEY` |
 | `openrouter` | openai/gpt-4o | `OPENROUTER_API_KEY` |

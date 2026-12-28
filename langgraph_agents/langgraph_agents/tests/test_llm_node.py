@@ -20,7 +20,7 @@ def test_universal_backend_strips_trailing_slash():
 
 
 def test_provider_presets_contain_known_providers():
-    for name in ("fireworks", "openai", "grok", "ollama", "deepseek", "openrouter"):
+    for name in ("fireworks", "openai", "grok", "xai", "ollama", "deepseek", "openrouter"):
         assert name in PROVIDER_PRESETS, f"missing preset: {name}"
 
 

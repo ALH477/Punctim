@@ -558,6 +558,7 @@ certify-exsecutor() {
   need fasmg fasmg
   step "Certify the in-tree Exsecutor DeModFrame codec against golden_vectors.json"
   PUNCTIM_REQUIRE_EXSECUTOR=1 ./exsecutor/certify.sh
+  PUNCTIM_REQUIRE_EXSECUTOR=1 ./exsecutor/agent/selftest.sh
 }
 
 record() { # record <PASS|SKIP|FAIL> <job> <detail>

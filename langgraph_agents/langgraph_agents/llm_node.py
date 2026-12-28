@@ -32,15 +32,21 @@ def echo_backend(messages: list[dict]) -> str:
 
 
 def grok_backend(messages: list[dict]) -> str:
-    """Grok (xAI) chat completion. Requires GROK_API_KEY env."""
+    """Grok subscription API (cli-chat-proxy.grok.com). See grok_subscription.py."""
+    from langgraph_agents.grok_subscription import grok_subscription_backend
+    return grok_subscription_backend(messages)
+
+
+def xai_backend(messages: list[dict]) -> str:
+    """Metered xAI developer API. Requires XAI_API_KEY or GROK_API_KEY."""
     import httpx
-    api_key = os.environ.get("GROK_API_KEY", "")
+    api_key = os.environ.get("XAI_API_KEY") or os.environ.get("GROK_API_KEY") or ""
     if not api_key:
-        raise ValueError("GROK_API_KEY not set")
+        raise ValueError("XAI_API_KEY (or GROK_API_KEY) not set")
     resp = httpx.post(
         "https://api.x.ai/v1/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
-        json={"model": "grok-beta", "messages": messages, "stream": False},
+        json={"model": os.environ.get("XAI_MODEL", "grok-4"), "messages": messages, "stream": False},
         timeout=30.0,
     )
     resp.raise_for_status()
@@ -149,9 +155,16 @@ PROVIDER_PRESETS: dict[str, dict] = {
         "extra_headers": {"anthropic-version": "2023-06-01"},
     },
     "grok": {
+        "base_url": "https://cli-chat-proxy.grok.com/v1",
+        "api_key_env": "GROK_ACCESS_TOKEN",
+        "default_model": "grok-4",
+        "kind": "subscription",
+    },
+    "xai": {
         "base_url": "https://api.x.ai/v1",
         "api_key_env": "XAI_API_KEY",
-        "default_model": "grok-beta",
+        "default_model": "grok-4",
+        "kind": "api_key",
     },
     "ollama": {
         "base_url": "http://127.0.0.1:11434/v1",
@@ -244,6 +257,7 @@ def register_from_config(providers: list[dict]) -> None:
 BACKENDS: dict[str, Callable[[list[dict]], str]] = {
     "echo": echo_backend,
     "grok": grok_backend,
+    "xai": xai_backend,
     "glm5p2": fireworks_backend,
 }
 

@@ -432,17 +432,11 @@ opaque to L2 so the certified `text_vectors.json` is **untouched**):
 | 3 | `PING` (0x08) | presence probe: "what agents are here, what kind?" |
 | 4 | `PONG` (0x10) | presence reply: "I am here, I am kind K" |
 
-### Why the Exsecutor agent is a stdio pipe, not a socket
+### Exsecutor agent transports
 
-Exsecutor's `rete` (network) atom is declared but **not derivable** — the prelude's
-syscall table lists it as `[OPEN]` with no routines, and "no socket-family syscall
-appears here, and none ever will without a `rete` routine."  So an `.exsc` program
-cannot open a UDP socket.  The Exsecutor agent (`exsecutor/agent/`) instead speaks
-the **`stdio:` medium** (`DCF_MEDIUM_SPEC.md`, stream class): the host driver feeds
-it whole 17-byte `DeModFrame`s on stdin and reads whole frames from stdout.  Its
-audited syscall set is `read(0)` / `write(1)` / `exit_group(231)` — the same set the
-entry-23 certificate binary audits to.  The agent's identity (kind, node id, name)
-is **compiled in** as literals: Exsecutor has no argv and no getenv.
+The stdio driver remains the `ping-exsc` path: whole 17-byte frames on stdin/stdout.
+`nodus.exsc` is the UDP watch node (`rete` + `horologium` + `fortuna`). Identity
+stays compiled in: `ambitus` has stdin/stdout, not argv.
 
 ### Commands
 

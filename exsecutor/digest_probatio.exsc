@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// Digest driver: read 17-byte frames (or 32-byte SuperPacks when the first
+// two bytes are D3 15 and 32 bytes remain) from stdin and write one compact
+// fact record per unit to stdout. Christus/ambitus only.
+//
+// Frame fact (8 bytes): verdict, type, seq_be, src_be, dst_be
+// SuperPack fact (8 bytes): 0x50 ('P'), unpack verdict, then six zero bytes
+//   or, on success, the two inner frames are emitted as two frame facts
+//   after the SuperPack marker.
+
+functio scribe8(s: Scriptor, b: acies<u8, 8>) -> u8 {
+    per i in 0..8 {
+        si s.scribe_octeto(b[i]) ne 1 { redde 0; }
+    }
+    redde 1;
+}
+
+publica functio initium(m: Christus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma l = Lector.ab_introitu(a);
+    firma s = Scriptor.ad_exitum(a);
+
+    mutabilis first: u16 = l.lege_octeto();
+    dum first ne 256 {
+        mutabilis second: u16 = l.lege_octeto();
+        si second eq 256 { redde 3; }
+        si (first sicut u8) eq 0xd3 {
+            si (second sicut u8) eq 0x15 {
+                mutabilis sp: acies<u8, 32> = [0; 32];
+                sp[0] = 0xd3;
+                sp[1] = 0x15;
+                mutabilis short: u8 = 0;
+                per i in 2..32 {
+                    mutabilis c: u16 = l.lege_octeto();
+                    si c eq 256 { short = 1; }
+                    aliter { sp[i] = c sicut u8; }
+                }
+                si short eq 1 { redde 3; }
+                mutabilis fa: acies<u8, 17> = [0; 17];
+                mutabilis fb: acies<u8, 17> = [0; 17];
+                firma uv = super_solve(sp, fa, fb);
+                mutabilis mark: acies<u8, 8> = [0; 8];
+                mark[0] = 0x50;
+                mark[1] = uv;
+                si scribe8(s, mark) ne 1 { redde 4; }
+                si uv eq 0 {
+                    mutabilis fa8: acies<u8, 8> = [0; 8];
+                    mutabilis fb8: acies<u8, 8> = [0; 8];
+                    digest_factum(fa, fa8);
+                    digest_factum(fb, fb8);
+                    si scribe8(s, fa8) ne 1 { redde 4; }
+                    si scribe8(s, fb8) ne 1 { redde 4; }
+                }
+                first = l.lege_octeto();
+            } aliter {
+                mutabilis w: acies<u8, 17> = [0; 17];
+                w[0] = first sicut u8;
+                w[1] = second sicut u8;
+                per i in 2..17 {
+                    mutabilis c: u16 = l.lege_octeto();
+                    si c eq 256 { redde 3; }
+                    w[i] = c sicut u8;
+                }
+                mutabilis fact: acies<u8, 8> = [0; 8];
+                digest_factum(w, fact);
+                si scribe8(s, fact) ne 1 { redde 4; }
+                first = l.lege_octeto();
+            }
+        } aliter {
+            mutabilis w2: acies<u8, 17> = [0; 17];
+            w2[0] = first sicut u8;
+            w2[1] = second sicut u8;
+            per i in 2..17 {
+                mutabilis c: u16 = l.lege_octeto();
+                si c eq 256 { redde 3; }
+                w2[i] = c sicut u8;
+            }
+            mutabilis fact2: acies<u8, 8> = [0; 8];
+            digest_factum(w2, fact2);
+            si scribe8(s, fact2) ne 1 { redde 4; }
+            first = l.lege_octeto();
+        }
+    }
+    redde 0;
+}

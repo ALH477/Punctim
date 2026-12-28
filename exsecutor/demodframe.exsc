@@ -69,7 +69,7 @@
 //
 // RUN. The codec is written in Exsecutor: entry23/codex.exsc (pure -- no
 // `poscit`, no `initium`) and entry23/probatio.exsc (the `initium` driver,
-// the only file naming `Mundus`), compiled as ONE unit with this file first,
+// the only file naming `Christus`), compiled as ONE unit with this file first,
 // so the declaration being certified is the one below, §5.2's verbatim.
 // tests/run.sh's cert branch (cert_entry23) compiles, assembles and runs the
 // unit, audits the binary (`write` and `exit_group` only), and compares the

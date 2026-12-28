@@ -221,8 +221,8 @@ def build_exsc_agent(workdir):
     env = dict(os.environ, INCLUDE=include)
     r = subprocess.run(
         [exsc, "aedifica", "--hospes", "x86_64-linux",
-         os.path.join(agent_dir, "demodframe.exsc"),
-         os.path.join(agent_dir, "codex.exsc"),
+         os.path.join(ROOT, "exsecutor", "demodframe.exsc"),
+         os.path.join(ROOT, "exsecutor", "codex.exsc"),
          os.path.join(agent_dir, "presence.exsc"),
          os.path.join(agent_dir, "driver.exsc"),
          "-o", asm],

@@ -1,14 +1,12 @@
 # Copyright (C) 2026 DeMoD LLC
 # SPDX-License-Identifier: LGPL-3.0-only
-"""Interactive TUI for the Punctim LangGraph agent system.
+"""Operator TUI for watching DeMoDFrame networks and chatting with the LLM.
 
 Built with Textual. Features:
-  - Agent config panel (left sidebar)
-  - Message log (main panel, scrolling)
-  - Input bar (bottom) — type a message, press Enter to process
+  - Live StreamDB watch feed (frames, anomalies, LLM reasoning)
+  - Chat with the watch officer (Grok subscription or another backend)
+  - Replay persisted chat threads from StreamDB
   - Backend selector — cycle through available LLM backends
-  - Graph selector — switch between base and coordinator graphs
-  - Status bar — shows current backend, graph, channel
 
 Controls:
   Enter       Send message
@@ -170,6 +168,9 @@ class AgentTUI(App):
         super().__init__()
         self.config_path = config_path
         self.mesh_url = mesh_url
+        self._watch = None
+        self._seen_events = 0
+        self._seen_chat = 0
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -201,11 +202,14 @@ class AgentTUI(App):
             tri = sierpinski(depth=3)
             for line in tri.split("\n"):
                 self._log_raw(f"[cyan]{line}[/cyan]")
-            self._log("system", "Punctim LangGraph Agent TUI — ready.")
+            self._log("system", "Punctim watch officer — DeMoDFrame / network moderation.")
+        self._open_watch()
+        self._replay_store()
+        self.set_interval(1.0, self._poll_watch)
 
         self._log("system", f"Backends: {', '.join(self.backends_list)}")
         self._log("system", f"Mesh URL: {self.mesh_url}")
-        self._log("system", "Ctrl+B backend | Ctrl+G graph | Ctrl+S status | Ctrl+T sierpinski | Ctrl+C quit")
+        self._log("system", "Ask about frames, peers, anomalies. Ctrl+B backend | Ctrl+C quit")
 
         # Focus the input
         self.query_one("#msg-input", Input).focus()
@@ -230,32 +234,52 @@ class AgentTUI(App):
 
     # ── message processing ───────────────────────────────────────────────────
 
+    def _open_watch(self) -> None:
+        try:
+            from langgraph_agents.watch import WatchStore, default_db_path, open_store
+            self._watch = WatchStore(open_store(default_db_path()), thread="ops")
+            self._log("system", f"StreamDB watch store: {default_db_path()}")
+        except Exception as exc:
+            self._watch = None
+            self._log("error", f"StreamDB unavailable: {exc}")
+
+    def _replay_store(self) -> None:
+        if not self._watch:
+            return
+        for ev in self._watch.events():
+            self._log("status", json.dumps({k: ev[k] for k in ev if k != "_key"}))
+        self._seen_events = len(self._watch.events())
+        for turn in self._watch.chat_history():
+            tag = "agent" if turn["role"] == "agent" else "user"
+            self._log(tag, turn["content"])
+        self._seen_chat = len(self._watch.chat_history())
+
+    def _poll_watch(self) -> None:
+        if not self._watch:
+            return
+        events = self._watch.events()
+        for ev in events[self._seen_events:]:
+            kind = ev.get("kind", "event")
+            self._log("status" if kind != "anomaly" else "error",
+                      json.dumps({k: ev[k] for k in ev if k != "_key"}))
+        self._seen_events = len(events)
+
     @work(thread=True)
     def process_message(self, text: str) -> None:
-        """Process a message through the selected graph+backend in a worker thread."""
-        backend = self.backends_list[self.backends_idx]
-        graph_type = self.graphs_list[self.graphs_idx]
-
+        """Ask the watch officer; persist the turn in StreamDB."""
+        backend_name = self.backends_list[self.backends_idx]
         self._log("user", text)
-
         try:
-            if graph_type == "coordinator":
-                from langgraph_agents.coordinator import build_coordinator_graph
-                graph = build_coordinator_graph()
+            from langgraph_agents.llm_node import get_backend
+            from langgraph_agents.watch import ask_officer
+            backend = get_backend(backend_name)
+            if self._watch:
+                response = ask_officer(self._watch, text, backend)
             else:
-                from langgraph_agents.agent_graph import build_agent_graph
-                graph = build_agent_graph(llm_backend=backend)
-
-            result = graph.invoke({
-                "messages": [{"role": "user", "content": text}],
-                "channel": "tui",
-                "sender": "tui-user",
-                "routing_decision": "",
-                "response": "",
-                "metadata": {},
-            })
-
-            response = result.get("response", "")
+                response = backend([
+                    {"role": "system", "content": "You watch Punctim DeMoDFrame networks."},
+                    {"role": "user", "content": text},
+                ])
             if response:
                 self._log("agent", response)
             else:

@@ -1030,6 +1030,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ALH477/exsecutor
+          ref: f1f3c87ec8873ac2c1c507400490753f68ee7266
           path: exsecutor
 
       - name: Certificate drift — upstream's vendored copy must equal ours
@@ -1092,6 +1093,9 @@ jobs:
           nix shell nixpkgs#fasmg --command ./exsecutor/certify.sh 2>&1 | tee /tmp/cert.log
           grep -q "certificate: 246/246 vectors" /tmp/cert.log \
             || { echo "::error::in-tree Exsecutor codec did not report 246/246"; exit 1; }
+          grep -q "superpack: 7/7 cases" /tmp/cert.log \
+            || { echo "::error::in-tree Exsecutor SuperPack did not report 7/7"; exit 1; }
+          ./exsecutor/agent/selftest.sh
 
       # `if: always()` so this still reports when the step above fails — without it
       # a failure upstream of here skips it, and the mutation result goes unseen.
