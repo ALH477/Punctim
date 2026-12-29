@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 DeMoD LLC.
+#
+# Publish the static landing page in docs/ to GitHub Pages.
+# The existing Sphinx manual is copied to /manual/ so current docs stay reachable.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "Documentation/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build Sphinx manual into docs/manual
+        run: |
+          set -euo pipefail
+          pip install -r Documentation/requirements.txt
+          (cd Documentation && make docs-html)
+          mkdir -p docs/manual
+          cp -a Documentation/_build/html/. docs/manual/
+          test -f docs/index.html
+          test -f docs/assets/puncti-chan.jpg
+          test -f docs/manual/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

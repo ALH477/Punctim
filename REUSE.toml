@@ -94,6 +94,13 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 DeMoD LLC"
 SPDX-License-Identifier = "LGPL-3.0-only"
 
+# Pages mascot copy of assets/puncti-chan.jpg (binary; no in-file header).
+[[annotations]]
+path = ["docs/assets/puncti-chan.jpg", "assets/puncti-chan.jpg", "docs/.nojekyll"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 DeMoD LLC"
+SPDX-License-Identifier = "LGPL-3.0-only"
+
 [[annotations]]
 path = ["punctim_*.jsonl"]
 precedence = "override"

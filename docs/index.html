@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<!--
+SPDX-License-Identifier: LGPL-3.0-only
+Copyright (C) 2026 DeMoD LLC
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Punctim is an LGPL-3.0-only deterministic 17-byte wire plus a local game, voice, and chat moderation toolset. Pre-screen locally before any LLM spends tokens.">
+  <title>Punctim — local moderation for games, FOSS chat, and child-safe networks</title>
+  <link rel="icon" href="assets/puncti-chan.jpg">
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --bg-elev: #fffdf8;
+      --ink: #1b211c;
+      --muted: #4d5a50;
+      --line: #d5d0c4;
+      --accent: #1f7a45;
+      --accent-ink: #f4fff7;
+      --chip: #e7efe8;
+      --code-bg: #1c2420;
+      --code-ink: #e7f3ea;
+      --shadow: 0 18px 40px rgba(27, 33, 28, 0.08);
+      --hero-glow: radial-gradient(circle at 80% 10%, rgba(46, 160, 90, 0.18), transparent 42%);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #101612;
+        --bg-elev: #18211b;
+        --ink: #eef5ef;
+        --muted: #b3c2b6;
+        --line: #2c3a31;
+        --accent: #5dca84;
+        --accent-ink: #0d1711;
+        --chip: #223028;
+        --code-bg: #0b100d;
+        --code-ink: #dceadf;
+        --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+        --hero-glow: radial-gradient(circle at 80% 10%, rgba(93, 202, 132, 0.16), transparent 42%);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #101612;
+      --bg-elev: #18211b;
+      --ink: #eef5ef;
+      --muted: #b3c2b6;
+      --line: #2c3a31;
+      --accent: #5dca84;
+      --accent-ink: #0d1711;
+      --chip: #223028;
+      --code-bg: #0b100d;
+      --code-ink: #dceadf;
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      --hero-glow: radial-gradient(circle at 80% 10%, rgba(93, 202, 132, 0.16), transparent 42%);
+    }
+    :root[data-theme="light"] {
+      --bg: #f4f1ea;
+      --bg-elev: #fffdf8;
+      --ink: #1b211c;
+      --muted: #4d5a50;
+      --line: #d5d0c4;
+      --accent: #1f7a45;
+      --accent-ink: #f4fff7;
+      --chip: #e7efe8;
+      --code-bg: #1c2420;
+      --code-ink: #e7f3ea;
+      --shadow: 0 18px 40px rgba(27, 33, 28, 0.08);
+      --hero-glow: radial-gradient(circle at 80% 10%, rgba(46, 160, 90, 0.18), transparent 42%);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      background: var(--hero-glow), var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    a { color: var(--accent); }
+    img { max-width: 100%; height: auto; }
+    .skip {
+      position: absolute;
+      left: -999px;
+      top: 0;
+    }
+    .skip:focus { left: 12px; background: var(--bg-elev); padding: 8px 12px; z-index: 10; }
+    header, main, footer { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 20px 0 8px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: inherit;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; }
+    nav { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+    nav a { color: var(--muted); text-decoration: none; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.95rem; }
+    nav a:hover { color: var(--ink); }
+    button, .btn {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      border: 1px solid var(--line);
+      background: var(--bg-elev);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 10px 16px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 650; }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 36px;
+      align-items: center;
+      padding: 28px 0 48px;
+    }
+    .eyebrow {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      font-size: 0.75rem;
+      color: var(--accent);
+      margin: 0 0 10px;
+    }
+    h1, h2, h3 { line-height: 1.15; margin: 0 0 12px; }
+    h1 { font-size: clamp(2.1rem, 5vw, 3.6rem); letter-spacing: -0.03em; }
+    h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); }
+    .lede { font-size: 1.15rem; color: var(--muted); max-width: 42rem; }
+    .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+    .audiences { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .chip {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      background: var(--chip);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+    }
+    .mascot {
+      margin: 0;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+    .mascot img { display: block; width: 100%; border-radius: 18px; }
+    .mascot figcaption {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      color: var(--muted);
+      font-size: 0.85rem;
+      padding: 10px 6px 4px;
+    }
+    section { padding: 28px 0 12px; }
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .stage {
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      min-height: 180px;
+      position: relative;
+    }
+    .stage strong { display: block; font-family: ui-sans-serif, system-ui, sans-serif; margin-bottom: 8px; }
+    .stage p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    .num {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      color: var(--accent);
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    pre {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 16px;
+      padding: 44px 16px 16px;
+      overflow: auto;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+    .copy {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 2;
+      font-size: 0.75rem;
+      padding: 6px 10px;
+      background: #24302a;
+      color: #e7f3ea;
+      border-color: #3a4a40;
+    }
+    .codewrap { position: relative; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.85rem; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card {
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+    }
+    footer {
+      padding: 36px 0 48px;
+      color: var(--muted);
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.9rem;
+    }
+    @media (max-width: 860px) {
+      .hero, .pipeline, .grid-2 { grid-template-columns: 1fr; }
+      header { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="#top">
+      <img src="assets/puncti-chan.jpg" alt="Puncti-chan, Punctim mascot">
+      Punctim
+    </a>
+    <nav>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#quickstart">Quickstart</a>
+      <a href="#licence">Licence</a>
+      <a href="manual/">Manual</a>
+      <button type="button" id="theme-toggle" aria-label="Toggle color theme">Theme</button>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div>
+        <p class="eyebrow">Pre-1.0 · LGPL-3.0-only · DeMoD LLC</p>
+        <h1>Moderate locally. Spend tokens only when the traffic earns it.</h1>
+        <p class="lede">Punctim is a deterministic 17-byte game wire plus a C11 library engines can link. Game studios, FOSS chat hosts, and child-safe networks get a zero-token pre-screen, optional local models, and a human review TUI — without shipping every line to a cloud API.</p>
+        <div class="audiences">
+          <span class="chip">Game developers</span>
+          <span class="chip">FOSS chat hosts</span>
+          <span class="chip">Child-safe networks</span>
+        </div>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/ALH477/Punctim">GitHub repo</a>
+          <a class="btn" href="https://github.com/ALH477/Punctim/releases">Releases</a>
+        </div>
+      </div>
+      <figure class="mascot">
+        <img src="assets/puncti-chan.jpg" alt="Puncti-chan carrying a 32-byte Super Pack of two 17-byte frames">
+        <figcaption>Puncti-chan carries the Super Pack: two 17-byte DeModFrames in 32 bytes.</figcaption>
+      </figure>
+    </section>
+
+    <section id="pipeline">
+      <p class="eyebrow">Token-saving moderation</p>
+      <h2>Three stages, then an audit trail</h2>
+      <p class="lede">Most lobby lines and voice windows never reach a model. Deterministic checks run in-process. Local FOSS or Shieldstral triage is optional. Grok / xAI is escalation only. Flags land in StreamDB as <code>pending</code> for <code>dcf-agent tui</code>.</p>
+      <div class="pipeline" role="img" aria-label="Moderation pipeline: deterministic pre-screen, local triage, Grok escalation, StreamDB audit and TUI">
+        <article class="stage">
+          <div class="num">Stage 1</div>
+          <strong>Deterministic Exsecutor / C11 pre-screen</strong>
+          <p><code>libpunctim</code> checks text, post-decoder PCM16, and DeModFrame / SuperPack digests. No sockets. Zero LLM tokens.</p>
+        </article>
+        <article class="stage">
+          <div class="num">Stage 2</div>
+          <strong>Local FOSS / Shieldstral triage</strong>
+          <p>Optional OpenAI-compatible local models: Ollama, llama.cpp, vLLM, or Shieldstral multimodal yes/no classification.</p>
+        </article>
+        <article class="stage">
+          <div class="num">Stage 3</div>
+          <strong>Grok / xAI escalation</strong>
+          <p>Hosted escalation only after pre-screen and triage, including <code>family-safe</code> child-safety cues.</p>
+        </article>
+        <article class="stage">
+          <div class="num">Audit</div>
+          <strong>StreamDB + TUI</strong>
+          <p>Operators approve or dismiss pending actions in <code>dcf-agent tui</code>. Enforcement stays off until you opt in.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <p class="eyebrow">Copy, paste, run</p>
+      <h2>60-second quickstarts</h2>
+      <div class="tabs" role="tablist" aria-label="Quickstart targets">
+        <button type="button" role="tab" id="tab-c" aria-controls="panel-c" aria-selected="true">libpunctim C11</button>
+        <button type="button" role="tab" id="tab-engines" aria-controls="panel-engines" aria-selected="false">Unity / Godot / Unreal</button>
+        <button type="button" role="tab" id="tab-tui" aria-controls="panel-tui" aria-selected="false">dcf-agent tui</button>
+        <button type="button" role="tab" id="tab-fluxer" aria-controls="panel-fluxer" aria-selected="false">Fluxer + LiveKit</button>
+      </div>
+
+      <div class="panel active" role="tabpanel" id="panel-c" aria-labelledby="tab-c">
+        <div class="codewrap">
+          <button type="button" class="copy" data-copy="code-c">Copy</button>
+          <pre id="code-c">git clone https://github.com/ALH477/Punctim.git
+cd Punctim
+make -C libpunctim all test example
+make -C libpunctim install PREFIX="$HOME/.local"
+pkg-config --cflags --libs punctim</pre>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-engines" aria-labelledby="tab-engines" hidden>
+        <div class="codewrap">
+          <button type="button" class="copy" data-copy="code-engines">Copy</button>
+          <pre id="code-engines"># Native library first
+make -C libpunctim all
+
+# Unity UPM: add Packages/manifest.json
+# "com.demod.punctim": { "file": "../../libpunctim/bindings/unity" }
+# Copy libpunctim.so / punctim.dll into Assets/Plugins/
+
+# Godot 4 GDExtension
+make -C libpunctim/bindings/godot
+# Copy addons/punctim/ into the Godot project, with libpunctim.so beside the extension
+
+# Unreal Engine 5
+# Copy libpunctim/bindings/unreal/ to YourProject/Plugins/Punctim/
+# Enable the plugin, then use UPunctimSubsystem::IngestText</pre>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-tui" aria-labelledby="tab-tui" hidden>
+        <div class="codewrap">
+          <button type="button" class="copy" data-copy="code-tui">Copy</button>
+          <pre id="code-tui">pip install ".[tui]"
+dcf-agent tui</pre>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-fluxer" aria-labelledby="tab-fluxer" hidden>
+        <div class="codewrap">
+          <button type="button" class="copy" data-copy="code-fluxer">Copy</button>
+          <pre id="code-fluxer">cp deploy/.env.example deploy/.env   # fill tokens; never commit .env
+docker compose -f deploy/docker-compose.moderation.yml --env-file deploy/.env up --build
+
+# Offline mock, no Fluxer instance required:
+pip install ".[fluxer]"
+dcf-agent fluxer --mock --policy family-safe --text "hello" --peer 00a1</pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="licence">
+      <p class="eyebrow">What you can link</p>
+      <h2>Features and licence boundary</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Ships today</h3>
+          <p>17-byte <code>DeModFrame</code> and 32-byte SuperPack. <code>libpunctim</code> text, PCM16, and digest checks. Unity, Godot 4, and Unreal 5 bindings. Fluxer sidecar for Gateway chat and LiveKit voice / screen-share. Policy presets: <code>family-safe</code>, <code>game-server</code>, <code>chat-community</code>.</p>
+        </article>
+        <article class="card">
+          <h3>Privacy by default</h3>
+          <p>The library never stores raw PCM. Audio stays off disk unless <code>PUNCTIM_PERSIST_AUDIO=1</code>. LiveKit samples keep peer, source, sha256, and length unless <code>PUNCTIM_PERSIST_FRAMES=1</code>. E2EE grants record <code>e2ee_skip</code> and skip media inspection.</p>
+        </article>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Component</th><th>Licence</th><th>Boundary</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Punctim core, <code>libpunctim</code>, sidecar</td><td><code>LGPL-3.0-only</code></td><td>Linkable library and operator tools</td></tr>
+          <tr><td>Fluxer</td><td><code>AGPL-3.0</code></td><td>Standalone network peer; never vendored or linked</td></tr>
+          <tr><td><code>exsc</code></td><td>GPL compiler</td><td>Build-time process only; never linked into Punctim</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    Punctim is pre-1.0. No published latency numbers.
+    <a href="manual/">Sphinx manual</a> ·
+    <a href="https://github.com/ALH477/Punctim/blob/main/Documentation/LAUNCH_KIT.md">Launch kit</a> ·
+    <a href="https://github.com/ALH477/Punctim/blob/main/LICENSE">LGPL-3.0-only</a>
+  </footer>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var stored = localStorage.getItem("punctim-theme");
+      if (stored === "light" || stored === "dark") root.setAttribute("data-theme", stored);
+      document.getElementById("theme-toggle").addEventListener("click", function () {
+        var next = (root.getAttribute("data-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark" ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        localStorage.setItem("punctim-theme", next);
+      });
+
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+      function activate(tab) {
+        tabs.forEach(function (t) {
+          var selected = t === tab;
+          t.setAttribute("aria-selected", selected ? "true" : "false");
+          var panel = document.getElementById(t.getAttribute("aria-controls"));
+          panel.classList.toggle("active", selected);
+          panel.hidden = !selected;
+        });
+      }
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () { activate(tab); });
+      });
+
+      document.querySelectorAll("[data-copy]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var el = document.getElementById(btn.getAttribute("data-copy"));
+          navigator.clipboard.writeText(el.textContent).then(function () {
+            btn.textContent = "Copied";
+            setTimeout(function () { btn.textContent = "Copy"; }, 1200);
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

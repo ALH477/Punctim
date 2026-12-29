@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/4f167206-7c25-4f70-b277-4f23d707cb7f
 - **FOSS chat / Fluxer hosts** that need a sidecar for Gateway chat and LiveKit rooms, with advisory defaults and optional enforcement hooks.
 - **Family and child-safe communities** that want `family-safe` policy, local pre-screen, and human review in the TUI before any punitive action.
 
-Launch copy, release notes, and community posts live in [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md). Binary bundles: `scripts/package-release.sh`.
+Launch copy, release notes, and community posts live in [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md). Binary bundles: `scripts/package-release.sh`. Landing page: [`docs/index.html`](docs/index.html) (GitHub Pages).
 
 ## Architecture
 

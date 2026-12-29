@@ -8,6 +8,11 @@ reserved for when the full advertised language set is green in CI.
 ## [Unreleased]
 
 ### Added
+- **Automated releases and Pages landing page.** Tag pushes of `v*` run
+  `.github/workflows/release.yml`: native bundles, GitHub Release assets,
+  `ghcr.io/alh477/punctim`, and optional PyPI Trusted Publishing.
+  `docs/index.html` is the GitHub Pages landing page; the Sphinx manual
+  stays available under `/manual/`.
 - **Packaging and launch kit.** `libpunctim` now installs headers, static and
   shared libraries, and `punctim.pc` (`make -C libpunctim install`, `PREFIX` /
   `DESTDIR`). `scripts/package-release.sh` writes versioned `libpunctim`, Unity
