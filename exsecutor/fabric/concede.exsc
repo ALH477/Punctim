@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// Capability-scoped ACL evaluator. Pure: no `poscit`.
+// Grant layout (128 bytes):
+//   [0..32)   issuer Ed25519 pk
+//   [32..64)  subject Ed25519 pk
+//   [64]      action mask (publish=1, subscribe=2, moderate=4)
+//   [65..73)  issued_at u64 big-endian
+//   [73..81)  expires_at u64 big-endian
+//   [81]      topic pattern length
+//   [82..146) topic pattern bytes (truncated to 64)
+// Verdict: 0 allow, 1 action, 2 expired, 3 not yet valid,
+//          4 issuer, 5 subject, 6 topic, 7 malformed.
+
+functio octo_be(b: acies<u8, 128>, off: mensura) -> u64 {
+    mutabilis v: u64 = 0;
+    per i in 0..8 {
+        v = (v sursum 8) aut (b[off + i] sicut u64);
+    }
+    redde v;
+}
+
+functio pk_eq(a: acies<u8, 32>, b: acies<u8, 128>, off: mensura) -> u8 {
+    per i in 0..32 {
+        si a[i] ne b[off + i] { redde 0; }
+    }
+    redde 1;
+}
+
+publica functio concede(grant: acies<u8, 128>,
+                        issuer: acies<u8, 32>,
+                        subject: acies<u8, 32>,
+                        actio: u8,
+                        nunc: u64,
+                        top: acies<u8, 64>,
+                        tlen: mensura) -> u8 {
+    si pk_eq(issuer, grant, 0) eq 0 { redde 4; }
+    si pk_eq(subject, grant, 32) eq 0 { redde 5; }
+    firma mask = grant[64];
+    si mask eq 0 { redde 7; }
+    si (mask atque actio) eq 0 { redde 1; }
+    si actio eq 0 { redde 1; }
+    firma issued = octo_be(grant, 65);
+    firma expires = octo_be(grant, 73);
+    si nunc lt issued { redde 3; }
+    si expires ne 0 {
+        si nunc gt expires { redde 2; }
+    }
+    firma plen = grant[81] sicut mensura;
+    si plen eq 0 { redde 7; }
+    si plen gt 64 { redde 7; }
+    mutabilis pat: acies<u8, 64> = [0; 64];
+    per i in 0..plen {
+        pat[i] = grant[82 + i];
+    }
+    si lege_titulus(pat, plen, top, tlen) eq 0 { redde 6; }
+    redde 0;
+}

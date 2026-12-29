@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// Outer event-envelope and handshake framing. Pure: no `poscit`.
+// Never reads or writes a DeModFrame.
+
+functio caput_ex(w: acies<u8, 24>) -> FabricCaput {
+    redde w sicut FabricCaput;
+}
+
+publica functio obsigna_caput(out: &mutabilis acies<u8, 24>,
+                              vexilla: u8,
+                              titulus_mensura: u16,
+                              onus_mensura: u32,
+                              numerus: u32,
+                              tempus_ns: u64) -> u8 {
+    mutabilis f = FabricCaput {
+        magia: FABRIC_MAGIA,
+        versio: FABRIC_VERSIO,
+        vexilla: vexilla,
+        titulus_mensura: titulus_mensura,
+        onus_mensura: onus_mensura,
+        numerus: numerus,
+        tempus_ns: tempus_ns
+    };
+    firma b = f sicut acies<u8, 24>;
+    per i in 0..24 {
+        (*out)[i] = b[i];
+    }
+    redde 0;
+}
+
+// 0 ok, 1 magic, 2 version, 3 topic length.
+publica functio lege_caput(w: acies<u8, 24>) -> u8 {
+    firma f = caput_ex(w);
+    si f.magia ne FABRIC_MAGIA { redde 1; }
+    si f.versio ne FABRIC_VERSIO { redde 2; }
+    si f.titulus_mensura gt 64 { redde 3; }
+    redde 0;
+}
+
+publica functio obsigna_nuntium(out: &mutabilis acies<u8, 168>,
+                                genus: u8,
+                                role: u8,
+                                eph: acies<u8, 32>,
+                                stat: acies<u8, 32>,
+                                nonce: acies<u8, 32>,
+                                sig: acies<u8, 64>) -> u8 {
+    mutabilis f = IungeCaput {
+        magia: IUNGE_MAGIA,
+        versio: FABRIC_VERSIO,
+        genus: genus,
+        role: role,
+        vexilla: 0
+    };
+    firma b = f sicut acies<u8, 8>;
+    per i in 0..8 {
+        (*out)[i] = b[i];
+    }
+    per i in 0..32 {
+        (*out)[8 + i] = eph[i];
+        (*out)[40 + i] = stat[i];
+        (*out)[72 + i] = nonce[i];
+    }
+    per i in 0..64 {
+        (*out)[104 + i] = sig[i];
+    }
+    redde 0;
+}
+
+// 0 ok, 1 magic, 2 version, 3 genus, 4 role.
+publica functio lege_nuntium(w: acies<u8, 168>) -> u8 {
+    mutabilis h: acies<u8, 8> = [0; 8];
+    per i in 0..8 {
+        h[i] = w[i];
+    }
+    firma f = h sicut IungeCaput;
+    si f.magia ne IUNGE_MAGIA { redde 1; }
+    si f.versio ne FABRIC_VERSIO { redde 2; }
+    si f.genus ne IUNGE_CLIENT_HELLO {
+        si f.genus ne IUNGE_SERVER_HELLO { redde 3; }
+    }
+    si f.role ne IUNGE_CLIENT {
+        si f.role ne IUNGE_SERVER { redde 4; }
+    }
+    redde 0;
+}

@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// Event Fabric wire declarations. Pure: no `poscit`, no `initium`.
+// These headers sit ABOVE the frozen 17-byte DeModFrame. Magic values
+// are never 0xD3, so a fabric unit cannot be mistaken for a quantum.
+//
+// @transitus admits only unsigned integer fields, so pubkey / nonce /
+// signature slots follow the packed header as raw bytes.
+
+@transitus
+structura FabricCaput {
+    magia: u32:maior
+    versio: u8
+    vexilla: u8
+    titulus_mensura: u16:maior
+    onus_mensura: u32:maior
+    numerus: u32:maior
+    tempus_ns: u64:maior
+}
+
+@transitus
+structura IungeCaput {
+    magia: u32:maior
+    versio: u8
+    genus: u8
+    role: u8
+    vexilla: u8
+}
+
+// Envelope magic 'PXF1', handshake magic 'PXH1'. Version 1.
+firma FABRIC_MAGIA: u32 = 0x50584631;
+firma IUNGE_MAGIA: u32 = 0x50584831;
+firma FABRIC_VERSIO: u8 = 1;
+
+firma FABRIC_CAPUT_LEN: mensura = 24;
+firma FABRIC_PK_LEN: mensura = 32;
+firma FABRIC_NONCE_LEN: mensura = 24;
+firma FABRIC_SIG_LEN: mensura = 64;
+firma FABRIC_PREFIX_LEN: mensura = 144;
+
+firma IUNGE_CAPUT_LEN: mensura = 8;
+firma IUNGE_NUNTIUM_LEN: mensura = 168;
+
+firma IUNGE_INIT: u8 = 0;
+firma IUNGE_HELLO_SENT: u8 = 1;
+firma IUNGE_ESTABLISHED: u8 = 2;
+firma IUNGE_FAILED: u8 = 3;
+
+firma IUNGE_CLIENT: u8 = 0;
+firma IUNGE_SERVER: u8 = 1;
+firma IUNGE_CLIENT_HELLO: u8 = 1;
+firma IUNGE_SERVER_HELLO: u8 = 2;
+
+firma ACT_PUBLISH: u8 = 1;
+firma ACT_SUBSCRIBE: u8 = 2;
+firma ACT_MODERATE: u8 = 4;

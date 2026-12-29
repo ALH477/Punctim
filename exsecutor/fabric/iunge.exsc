@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// Handshake state machine and monotonic nonce counters.
+// Pure: no `poscit`. Status buffer (24 bytes):
+//   [0] state  [1] role
+//   [2..10)  tx counter u64 BE
+//   [10..18) rx counter u64 BE
+//   [18] last genus  [19] flags
+//
+// Events: 1 send hello, 2 recv client hello, 3 recv server hello,
+//         4 fail, 5 session message.
+// Out-of-order or replayed hellos move the machine to FAILED.
+
+functio u64_ex(st: acies<u8, 24>, off: mensura) -> u64 {
+    mutabilis v: u64 = 0;
+    per i in 0..8 {
+        v = (v sursum 8) aut (st[off + i] sicut u64);
+    }
+    redde v;
+}
+
+functio u64_in(st: &mutabilis acies<u8, 24>, off: mensura, v: u64) -> u8 {
+    mutabilis x: u64 = v;
+    per i in 0..8 {
+        mutabilis shift: u64 = 56;
+        shift = shift - ((i sicut u64) * 8);
+        (*st)[off + i] = ((x sursum shift) sicut u8);
+    }
+    redde 0;
+}
+
+publica functio pone_status(st: &mutabilis acies<u8, 24>, role: u8) -> u8 {
+    per i in 0..24 {
+        (*st)[i] = 0;
+    }
+    (*st)[0] = IUNGE_INIT;
+    (*st)[1] = role;
+    redde 0;
+}
+
+publica functio cape_status(st: acies<u8, 24>) -> u8 {
+    redde st[0];
+}
+
+// Apply one handshake event. Returns the new state.
+publica functio ordina_status(st: &mutabilis acies<u8, 24>, eventus: u8, genus: u8) -> u8 {
+    firma cur = (*st)[0];
+    si cur eq IUNGE_FAILED { redde IUNGE_FAILED; }
+    si eventus eq 4 {
+        (*st)[0] = IUNGE_FAILED;
+        redde IUNGE_FAILED;
+    }
+    si eventus eq 1 {
+        si cur ne IUNGE_INIT {
+            (*st)[0] = IUNGE_FAILED;
+            redde IUNGE_FAILED;
+        }
+        (*st)[0] = IUNGE_HELLO_SENT;
+        (*st)[18] = genus;
+        redde IUNGE_HELLO_SENT;
+    }
+    si eventus eq 2 {
+        // recv ClientHello: only a server in INIT.
+        si (*st)[1] ne IUNGE_SERVER {
+            (*st)[0] = IUNGE_FAILED;
+            redde IUNGE_FAILED;
+        }
+        si cur ne IUNGE_INIT {
+            (*st)[0] = IUNGE_FAILED;
+            redde IUNGE_FAILED;
+        }
+        si genus ne IUNGE_CLIENT_HELLO {
+            (*st)[0] = IUNGE_FAILED;
+            redde IUNGE_FAILED;
+        }
+        (*st)[0] = IUNGE_HELLO_SENT;
+        (*st)[18] = genus;
+        redde IUNGE_HELLO_SENT;
+    }
+    si eventus eq 3 {
+        // recv ServerHello: client in HELLO_SENT, or server completing.
+        si genus ne IUNGE_SERVER_HELLO {
+            (*st)[0] = IUNGE_FAILED;
+            redde IUNGE_FAILED;
+        }
+        si cur ne IUNGE_HELLO_SENT {
+            (*st)[0] = IUNGE_FAILED;
+            redde IUNGE_FAILED;
+        }
+        (*st)[0] = IUNGE_ESTABLISHED;
+        (*st)[18] = genus;
+        redde IUNGE_ESTABLISHED;
+    }
+    si eventus eq 5 {
+        si cur ne IUNGE_ESTABLISHED {
+            (*st)[0] = IUNGE_FAILED;
+            redde IUNGE_FAILED;
+        }
+        redde IUNGE_ESTABLISHED;
+    }
+    (*st)[0] = IUNGE_FAILED;
+    redde IUNGE_FAILED;
+}
+
+// dir 0 = tx (increment and return previous), dir 1 = rx (must equal `expect`).
+// Returns 0 on success, 1 on replay / out-of-order, 2 if not established.
+publica functio numera_nonce(st: &mutabilis acies<u8, 24>, dir: u8, expect: u64) -> u8 {
+    si (*st)[0] ne IUNGE_ESTABLISHED { redde 2; }
+    si dir eq 0 {
+        firma cur = u64_ex(*st, 2);
+        u64_in(st, 2, cur + 1);
+        redde 0;
+    }
+    firma rx = u64_ex(*st, 10);
+    si rx ne expect { redde 1; }
+    u64_in(st, 10, rx + 1);
+    redde 0;
+}
+
+publica functio tene_numerum(st: acies<u8, 24>, dir: u8) -> u64 {
+    si dir eq 0 { redde u64_ex(st, 2); }
+    redde u64_ex(st, 10);
+}

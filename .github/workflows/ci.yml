@@ -61,8 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install libopus headers for the optional decode helper
-        run: sudo apt-get update && sudo apt-get install -y libopus-dev pkg-config
+      - name: Install libopus and libsodium for optional helpers
+        run: sudo apt-get update && sudo apt-get install -y libopus-dev libsodium-dev pkg-config
       - name: Build and test libpunctim (C11 fallback when exsc is absent)
         run: |
           make -C libpunctim all test example
@@ -84,7 +84,7 @@ jobs:
         working-directory: langgraph_agents
         run: |
           python -m pip install --upgrade pip
-          pip install langgraph langchain-core httpx pydantic rich textual fastapi uvicorn 'mcp<2' pytest pytest-asyncio
+          pip install langgraph langchain-core httpx pydantic rich textual fastapi uvicorn 'mcp<2' pytest pytest-asyncio cryptography
       - name: Run tests
         working-directory: langgraph_agents
         env:

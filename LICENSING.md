@@ -192,7 +192,9 @@ MIT, ISC, BSD-2-Clause and CC-BY-4.0), and woff2 subsets of the Inter and JetBra
 
 DCF is **encryption-free by design** to remain outside EAR/ITAR licensing requirements; see
 [`Documentation/Specs/export_compliance.markdown`](Documentation/Specs/export_compliance.markdown).
-Do not add cryptography to the core wire path.
+Do not add cryptography to the core wire path. The optional Event Fabric
+outer envelope (`exsecutor/fabric/`, `libpunctim` `punctim_fabric_*`) uses
+commodity libsodium / TLS-style primitives above that path and is not DSP.
 
 ## Minecraft — `minecraft/` (datapack, Paper plugin, Fabric mod, sidecar)
 

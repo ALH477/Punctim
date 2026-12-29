@@ -52,6 +52,7 @@ publica structura DeModFrame {
 | `expecta_superpack.py` | compares SuperPack output to `Documentation/superpack_vectors.json` |
 | `digest.exsc` | pure frame/SuperPack pre-digest (compact facts for the watch officer) |
 | `digest_probatio.exsc` | digest driver: stdin units → 8-byte fact records |
+| `fabric/` | pure Event Fabric topic match, ACL, envelope/handshake framing, and state machine; `fabric/selftest.sh` diffs fasmg vs `--emitte c` |
 | `agent/` | presence + UDP watch node; compiles against `demodframe.exsc` and `codex.exsc` |
 | `certify.sh` | compiles, runs, mutation-checks, SuperPack-certs, and optionally diffs `--emitte c`. Skips cleanly without a toolchain |
 
