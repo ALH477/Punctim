@@ -19,10 +19,17 @@ track the same umbrella version.
    git tag -a vX.Y.Z -m "DCF vX.Y.Z"
    git push origin vX.Y.Z
    ```
-5. Create the GitHub release from the tag, pasting the `CHANGELOG.md` section as the notes.
-   Attach the artifacts from `scripts/package-release.sh` (`dist/*.tar.gz`,
-   `dist/*.tgz`, `dist/SHA256SUMS`). Draft notes:
-   [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md).
+5. `.github/workflows/release.yml` builds `libpunctim`, the Godot GDExtension,
+   runs C tests and pytest sanity checks, packages
+   `scripts/package-release.sh --version X.Y.Z --out dist`, and creates or
+   updates the GitHub Release with `libpunctim-*.tar.gz`, `punctim-unity-*.tgz`,
+   `punctim-godot-*.tar.gz`, `punctim-unreal-*.tar.gz`, and `SHA256SUMS`.
+   Notes follow [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md)
+   plus GitHub's generated changelog. The same tag push publishes
+   `ghcr.io/alh477/punctim:vX.Y.Z` and `:latest`. PyPI Trusted Publishing
+   uses the `pypi` environment and does not fail the workflow until that
+   publisher is configured. Dry-run a version without publishing:
+   Actions → Release → Run workflow.
 
 ## Publishing to language registries
 

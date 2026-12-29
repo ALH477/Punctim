@@ -6,6 +6,7 @@
 # and write SHA256SUMS.
 #
 #   scripts/package-release.sh
+#   scripts/package-release.sh --version 0.1.0 --out dist
 #   scripts/package-release.sh --out /tmp/punctim-dist
 set -euo pipefail
 
@@ -15,12 +16,17 @@ VERSION="$(tr -d '[:space:]' < "${ROOT}/libpunctim/VERSION")"
 ARCH="$(uname -m)"
 
 usage() {
-  echo "usage: scripts/package-release.sh [--out DIR]" >&2
+  echo "usage: scripts/package-release.sh [--version VER] [--out DIR]" >&2
   exit 2
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --version)
+      [ $# -ge 2 ] || usage
+      VERSION="$2"
+      shift 2
+      ;;
     --out)
       [ $# -ge 2 ] || usage
       OUT="$2"
@@ -35,6 +41,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Accept v0.1.0 or 0.1.0; archive names never include the leading v.
+VERSION="${VERSION#v}"
+if [ -z "$VERSION" ]; then
+  echo "package-release: empty version" >&2
+  exit 2
+fi
+
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 STAGE="$(mktemp -d)"
@@ -42,12 +55,12 @@ trap 'rm -rf "$STAGE"' EXIT
 
 echo "package-release: version=${VERSION} arch=${ARCH} out=${OUT}"
 
-make -C "${ROOT}/libpunctim" all
+make -C "${ROOT}/libpunctim" VERSION="${VERSION}" all
 make -C "${ROOT}/libpunctim/bindings/godot"
 
 # ── libpunctim staged install ───────────────────────────────────────────────
 LIB_STAGE="${STAGE}/libpunctim-prefix"
-make -C "${ROOT}/libpunctim" install PREFIX=/usr DESTDIR="${LIB_STAGE}"
+make -C "${ROOT}/libpunctim" VERSION="${VERSION}" install PREFIX=/usr DESTDIR="${LIB_STAGE}"
 
 LIB_NAME="libpunctim-${VERSION}-${ARCH}"
 LIB_DIR="${STAGE}/${LIB_NAME}"

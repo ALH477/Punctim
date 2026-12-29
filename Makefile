@@ -101,7 +101,7 @@ libpunctim: ## Build libpunctim.a / libpunctim.so and run the C11 tests
 	$(MAKE) -C libpunctim all test example
 
 package-release: ## Build versioned release tarballs into dist/ with SHA256SUMS
-	bash scripts/package-release.sh
+	bash scripts/package-release.sh --out dist
 
 test: ## Run per-language tests (codec + rust + python; best-effort)
 	cd codec && cargo test

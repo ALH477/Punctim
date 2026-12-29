@@ -1,3 +1,8 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 DeMoD LLC.
+#
+# Sphinx HTML build check. Publishing moved to pages.yml, which deploys the
+# landing page in docs/ and copies this manual to /manual/.
 name: Build and Deploy Docs
 
 on:
@@ -7,16 +12,8 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
-# Least-privilege token plus the Pages/OIDC permissions deploy-pages needs.
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-# Allow one Pages deployment at a time; don't cancel an in-flight publish.
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -31,20 +28,9 @@ jobs:
         run: pip install -r Documentation/requirements.txt
       - name: Build HTML
         run: cd Documentation && make docs-html
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload Sphinx HTML
+        uses: actions/upload-artifact@v4
         with:
+          name: sphinx-html
           path: Documentation/_build/html
-
-  # Publish only on pushes to main; PRs build (above) but do not deploy.
-  deploy:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          if-no-files-found: error

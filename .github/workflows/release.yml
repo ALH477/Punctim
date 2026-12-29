@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 DeMoD LLC.
+#
+# Tag-driven release: native bundles + GitHub Release, GHCR image, optional PyPI.
+# workflow_dispatch is a dry run: build, test, and upload workflow artifacts only.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to package (with or without a leading v), e.g. 0.1.0"
+        required: true
+        type: string
+      publish_pypi:
+        description: "Attempt PyPI Trusted Publishing (off by default until the pypi environment is configured)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-assets:
+    name: release-assets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW="${{ github.event.inputs.version }}"
+            DRY=true
+          else
+            RAW="${GITHUB_REF_NAME}"
+            DRY=false
+          fi
+          VERSION="${RAW#v}"
+          if [ -z "$VERSION" ]; then
+            echo "empty version" >&2
+            exit 1
+          fi
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${DRY}" >> "$GITHUB_OUTPUT"
+          echo "Packaging Punctim ${VERSION} (tag ${TAG}, dry_run=${DRY})"
+
+      - name: Install native build deps
+        run: sudo apt-get update && sudo apt-get install -y libopus-dev pkg-config
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build libpunctim, Godot GDExtension, and run C tests
+        run: |
+          set -euo pipefail
+          make -C libpunctim all test example
+          make -C libpunctim/bindings/godot
+
+      - name: Package release archives
+        run: |
+          set -euo pipefail
+          scripts/package-release.sh --version "${{ steps.meta.outputs.version }}" --out dist
+          ls -l dist
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Install Python test deps
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install langgraph langchain-core httpx pydantic rich textual fastapi uvicorn 'mcp<2' pytest pytest-asyncio websockets
+
+      - name: Pytest sanity checks
+        env:
+          PYTHONPATH: langgraph_agents:.
+          LIBPUNCTIM_SO: ${{ github.workspace }}/libpunctim/libpunctim.so
+        run: |
+          set -euo pipefail
+          python -m pytest -q \
+            langgraph_agents/langgraph_agents/tests/test_cli.py \
+            langgraph_agents/langgraph_agents/tests/test_libpunctim_bridge.py \
+            langgraph_agents/langgraph_agents/tests/test_fluxer.py \
+            langgraph_agents/langgraph_agents/tests/test_shieldstral.py \
+            langgraph_agents/langgraph_agents/tests/test_moderation.py
+
+      - name: Write release notes
+        run: scripts/release-notes.sh "${{ steps.meta.outputs.version }}" dist/RELEASE_NOTES.md
+
+      - name: Upload release archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: punctim-release-${{ steps.meta.outputs.version }}
+          path: |
+            dist/libpunctim-*.tar.gz
+            dist/punctim-unity-*.tgz
+            dist/punctim-godot-*.tar.gz
+            dist/punctim-unreal-*.tar.gz
+            dist/SHA256SUMS
+            dist/RELEASE_NOTES.md
+          if-no-files-found: error
+
+      - name: Create or update GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Punctim ${{ steps.meta.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
+          generate_release_notes: true
+          files: |
+            dist/libpunctim-*.tar.gz
+            dist/punctim-unity-*.tgz
+            dist/punctim-godot-*.tar.gz
+            dist/punctim-unreal-*.tar.gz
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-ghcr:
+    name: publish-ghcr
+    needs: release-assets
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push moderation image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Containerfile
+          push: true
+          tags: |
+            ghcr.io/alh477/punctim:${{ needs.release-assets.outputs.tag }}
+            ghcr.io/alh477/punctim:latest
+
+  publish-pypi:
+    name: publish-pypi
+    needs: release-assets
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    # Trusted Publishing may not be configured yet. Never fail the release
+    # workflow on a missing PyPI publisher; artifacts still upload.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install build
+          python -m build
+          ls -l dist
+
+      - name: Upload Python distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: punctim-pypi-${{ needs.release-assets.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish to PyPI
+        if: >
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+          || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_pypi == 'true')
+        uses: pypa/gh-action-pypi-publish@release/v1
