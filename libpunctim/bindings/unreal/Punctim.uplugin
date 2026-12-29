@@ -1,0 +1,20 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Punctim",
+  "Description": "Unreal Engine 5 bindings for libpunctim lobby chat, voice-tap, and DeModFrame moderation.",
+  "Category": "Online",
+  "CreatedBy": "DeMoD LLC",
+  "EnabledByDefault": true,
+  "CanContainContent": false,
+  "IsBetaVersion": false,
+  "Installed": false,
+  "Modules": [
+    {
+      "Name": "Punctim",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}

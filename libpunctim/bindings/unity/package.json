@@ -1,0 +1,24 @@
+{
+  "name": "com.demod.punctim",
+  "version": "0.1.0",
+  "displayName": "Punctim",
+  "description": "Drop-in Unity bindings for libpunctim: text chat, DeModFrame digest, and post-decoder voice taps.",
+  "unity": "2021.3",
+  "license": "LGPL-3.0-only",
+  "author": {
+    "name": "DeMoD LLC"
+  },
+  "keywords": [
+    "moderation",
+    "punctim",
+    "voice",
+    "chat"
+  ],
+  "samples": [
+    {
+      "displayName": "Lobby Moderation",
+      "description": "Feed lobby chat and PCM16 windows into PunctimClient.",
+      "path": "Samples~/LobbyModerationExample.cs"
+    }
+  ]
+}
