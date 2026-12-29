@@ -457,7 +457,82 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--peer", default="", help="Peer id for --text")
     p.set_defaults(func=cmd_fluxer)
 
+    # identity / ACL (Event Fabric, outer envelope only)
+    p = sub.add_parser("identity", help="Create or show a local Ed25519 node identity")
+    idsub = p.add_subparsers(dest="identity_cmd", required=True)
+    pi = idsub.add_parser("init", help="Generate a node identity")
+    pi.add_argument("--path", default="", help="Identity file (default $PUNCTIM_IDENTITY)")
+    ps = idsub.add_parser("show", help="Show the local node identity")
+    ps.add_argument("--path", default="", help="Identity file (default $PUNCTIM_IDENTITY)")
+    p.set_defaults(func=cmd_identity)
+
+    p = sub.add_parser("acl", help="Grant or verify a signed topic capability")
+    aclsub = p.add_subparsers(dest="acl_cmd", required=True)
+    pg = aclsub.add_parser("grant", help="Sign a topic capability grant")
+    pg.add_argument("--path", default="", help="Issuer identity file")
+    pg.add_argument("--subject", required=True, help="Subject Ed25519 public key hex")
+    pg.add_argument("--topic", required=True, help="Topic or MQTT-style pattern")
+    pg.add_argument("--action", required=True, choices=["publish", "subscribe", "moderate"])
+    pg.add_argument("--ttl", type=int, default=3600, help="Lifetime in seconds")
+    pg.add_argument("--out", default="", help="Write grant JSON to this path")
+    pv = aclsub.add_parser("verify", help="Verify a signed topic capability grant")
+    pv.add_argument("--grant", required=True, help="Grant JSON path")
+    pv.add_argument("--issuer", required=True, help="Trusted issuer public key hex")
+    pv.add_argument("--topic", required=True, help="Topic to authorize")
+    pv.add_argument("--action", required=True, choices=["publish", "subscribe", "moderate"])
+    p.set_defaults(func=cmd_acl)
+
     return parser
+
+
+def _identity_path(explicit: str) -> Path:
+    if explicit:
+        return Path(explicit)
+    env = os.environ.get("PUNCTIM_IDENTITY", "")
+    if env:
+        return Path(env)
+    return Path.home() / ".config" / "punctim" / "identity.json"
+
+
+def cmd_identity(args: argparse.Namespace) -> int:
+    from langgraph_agents.fabric_auth import NodeIdentity
+    path = _identity_path(args.path)
+    if args.identity_cmd == "init":
+        ident = NodeIdentity.generate()
+        ident.save(path)
+        print(json.dumps({"path": str(path), "node_id": ident.node_id,
+                          "public_key": ident.public_key.hex()}, indent=2))
+        return 0
+    ident = NodeIdentity.load(path)
+    print(json.dumps({"path": str(path), "node_id": ident.node_id,
+                      "public_key": ident.public_key.hex()}, indent=2))
+    return 0
+
+
+def cmd_acl(args: argparse.Namespace) -> int:
+    import time
+    from langgraph_agents.fabric_auth import CapabilityACL, NodeIdentity, TopicGrant
+    if args.acl_cmd == "grant":
+        ident = NodeIdentity.load(_identity_path(args.path))
+        now = int(time.time())
+        grant = TopicGrant(
+            issuer=ident.public_key.hex(),
+            subject=args.subject,
+            topics=[args.topic],
+            actions=[args.action],
+            issued_at=now,
+            expires_at=now + int(args.ttl),
+        ).sign(ident)
+        text = grant.to_json()
+        if args.out:
+            Path(args.out).write_text(text)
+        print(text)
+        return 0
+    grant = TopicGrant.from_json(Path(args.grant).read_text())
+    acl = CapabilityACL([args.issuer])
+    ok = acl.allows(grant, grant.subject, args.topic, args.action)
+    print(json.dumps({"ok": ok, "topic": args.topic, "action": args.action}))
+    return 0 if ok else 1
 
 
 def _print_banner() -> None:

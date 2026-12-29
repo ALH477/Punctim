@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// MQTT-style topic matcher. Pure: no `poscit`, no `initium`.
+// Exact segments, '+' one level, '#' remainder (must be last).
+// Compile unit: caput.exsc, this file.
+
+functio seg_next(buf: acies<u8, 64>, len: mensura, off: mensura,
+                 out: &mutabilis acies<u8, 4>) -> u8 {
+    // out[0..1] start, out[2..3] next offset; returns 1 if a segment exists.
+    si off ge len { redde 0; }
+    mutabilis i: mensura = off;
+    (*out)[0] = (off sicut u8);
+    dum i lt len {
+        si buf[i] eq 0x2f {
+            (*out)[1] = ((i - off) sicut u8);
+            (*out)[2] = ((i + 1) sicut u8);
+            redde 1;
+        }
+        i = i + 1;
+    }
+    (*out)[1] = ((len - off) sicut u8);
+    (*out)[2] = (len sicut u8);
+    redde 1;
+}
+
+functio seg_eq(a: acies<u8, 64>, aoff: mensura, alen: mensura,
+               b: acies<u8, 64>, boff: mensura, blen: mensura) -> u8 {
+    si alen ne blen { redde 0; }
+    per i in 0..alen {
+        si a[aoff + i] ne b[boff + i] { redde 0; }
+    }
+    redde 1;
+}
+
+// 1 match, 0 no match. Empty pattern or topic is no match.
+publica functio lege_titulus(pat: acies<u8, 64>, plen: mensura,
+                             top: acies<u8, 64>, tlen: mensura) -> u8 {
+    si plen eq 0 { redde 0; }
+    si tlen eq 0 { redde 0; }
+    si plen gt 64 { redde 0; }
+    si tlen gt 64 { redde 0; }
+    mutabilis po: mensura = 0;
+    mutabilis to: mensura = 0;
+    mutabilis ps: acies<u8, 4> = [0; 4];
+    mutabilis ts: acies<u8, 4> = [0; 4];
+    dum po lt plen {
+        firma hp = seg_next(pat, plen, po, ps);
+        si hp eq 0 { redde 0; }
+        firma pstart = ps[0] sicut mensura;
+        firma pseg = ps[1] sicut mensura;
+        firma pnext = ps[2] sicut mensura;
+        si pseg eq 1 {
+            si pat[pstart] eq 0x23 {
+                // '#' must be the last pattern segment.
+                si pnext ne plen { redde 0; }
+                redde 1;
+            }
+        }
+        firma ht = seg_next(top, tlen, to, ts);
+        si ht eq 0 { redde 0; }
+        firma tstart = ts[0] sicut mensura;
+        firma tseg = ts[1] sicut mensura;
+        firma tnext = ts[2] sicut mensura;
+        si pseg eq 1 {
+            si pat[pstart] eq 0x2b {
+                po = pnext;
+                to = tnext;
+                perge;
+            }
+        }
+        si seg_eq(pat, pstart, pseg, top, tstart, tseg) eq 0 { redde 0; }
+        po = pnext;
+        to = tnext;
+    }
+    si to ne tlen { redde 0; }
+    redde 1;
+}

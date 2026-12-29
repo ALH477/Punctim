@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// Fabric self-test driver. The only capability named here is Christus,
+// via ambitus stdout. Writes one verdict byte per case, then a trailer
+// 0xA5. Compile unit: caput, titulus, concede, nuntium, iunge, this file.
+
+functio imple_titulum(out: &mutabilis acies<u8, 64>,
+                      a: u8, b: u8, c: u8, d: u8, e: u8, f: u8, g: u8, h: u8,
+                      n: mensura) -> u8 {
+    per i in 0..64 {
+        (*out)[i] = 0;
+    }
+    si n gt 0 { (*out)[0] = a; }
+    si n gt 1 { (*out)[1] = b; }
+    si n gt 2 { (*out)[2] = c; }
+    si n gt 3 { (*out)[3] = d; }
+    si n gt 4 { (*out)[4] = e; }
+    si n gt 5 { (*out)[5] = f; }
+    si n gt 6 { (*out)[6] = g; }
+    si n gt 7 { (*out)[7] = h; }
+    redde 0;
+}
+
+functio scribe(s: Scriptor, b: u8) -> u8 {
+    si s.scribe_octeto(b) ne 1 { redde 0; }
+    redde 1;
+}
+
+publica functio initium(m: Christus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma s = Scriptor.ad_exitum(a);
+
+    mutabilis pat: acies<u8, 64> = [0; 64];
+    mutabilis top: acies<u8, 64> = [0; 64];
+
+    // 1 exact match game/lobby
+    imple_titulum(pat, 0x67, 0x61, 0x6d, 0x65, 0x2f, 0x6c, 0x6f, 0x62, 10);
+    imple_titulum(top, 0x67, 0x61, 0x6d, 0x65, 0x2f, 0x6c, 0x6f, 0x62, 10);
+    si scribe(s, lege_titulus(pat, 10, top, 10)) eq 0 { redde 4; }
+
+    // 2 exact mismatch
+    imple_titulum(top, 0x67, 0x61, 0x6d, 0x65, 0x2f, 0x63, 0x68, 0x61, 9);
+    si scribe(s, lege_titulus(pat, 10, top, 9)) eq 0 { redde 4; }
+
+    // 3 plus: game/+/chat vs game/lobby/chat
+    imple_titulum(pat, 0x67, 0x61, 0x6d, 0x65, 0x2f, 0x2b, 0x2f, 0x63, 8);
+    // rewrite remaining bytes of pattern: hat
+    pat[8] = 0x68; pat[9] = 0x61; pat[10] = 0x74;
+    imple_titulum(top, 0x67, 0x61, 0x6d, 0x65, 0x2f, 0x6c, 0x6f, 0x62, 8);
+    top[8] = 0x62; top[9] = 0x79; top[10] = 0x2f; top[11] = 0x63; top[12] = 0x68; top[13] = 0x61; top[14] = 0x74;
+    si scribe(s, lege_titulus(pat, 11, top, 15)) eq 0 { redde 4; }
+
+    // 4 plus does not span levels
+    imple_titulum(top, 0x67, 0x61, 0x6d, 0x65, 0x2f, 0x61, 0x2f, 0x62, 8);
+    top[8] = 0x2f; top[9] = 0x63; top[10] = 0x68; top[11] = 0x61; top[12] = 0x74;
+    si scribe(s, lege_titulus(pat, 11, top, 13)) eq 0 { redde 4; }
+
+    // 5 hash: sport/# matches sport/tennis
+    imple_titulum(pat, 0x73, 0x70, 0x6f, 0x72, 0x74, 0x2f, 0x23, 0, 7);
+    imple_titulum(top, 0x73, 0x70, 0x6f, 0x72, 0x74, 0x2f, 0x74, 0x65, 8);
+    top[8] = 0x6e; top[9] = 0x6e; top[10] = 0x69; top[11] = 0x73;
+    si scribe(s, lege_titulus(pat, 7, top, 12)) eq 0 { redde 4; }
+
+    // 6 hash matches parent sport
+    imple_titulum(top, 0x73, 0x70, 0x6f, 0x72, 0x74, 0, 0, 0, 5);
+    si scribe(s, lege_titulus(pat, 7, top, 5)) eq 0 { redde 4; }
+
+    // 7 hash does not match other root
+    imple_titulum(top, 0x67, 0x61, 0x6d, 0x65, 0, 0, 0, 0, 4);
+    si scribe(s, lege_titulus(pat, 7, top, 4)) eq 0 { redde 4; }
+
+    // ACL grant
+    mutabilis grant: acies<u8, 128> = [0; 128];
+    mutabilis issuer: acies<u8, 32> = [0; 32];
+    mutabilis subject: acies<u8, 32> = [0; 32];
+    per i in 0..32 {
+        issuer[i] = 0xa1;
+        subject[i] = 0xb2;
+        grant[i] = 0xa1;
+        grant[32 + i] = 0xb2;
+    }
+    grant[64] = ACT_PUBLISH aut ACT_SUBSCRIBE;
+    // issued_at = 10, expires_at = 20
+    grant[72] = 10;
+    grant[80] = 20;
+    grant[81] = 6;
+    grant[82] = 0x67; grant[83] = 0x61; grant[84] = 0x6d;
+    grant[85] = 0x65; grant[86] = 0x2f; grant[87] = 0x23;
+    imple_titulum(top, 0x67, 0x61, 0x6d, 0x65, 0x2f, 0x78, 0, 0, 6);
+
+    // 8 allow publish
+    si scribe(s, concede(grant, issuer, subject, ACT_PUBLISH, 15, top, 6)) eq 0 { redde 4; }
+    // 9 deny moderate
+    si scribe(s, concede(grant, issuer, subject, ACT_MODERATE, 15, top, 6)) eq 0 { redde 4; }
+    // 10 expired
+    si scribe(s, concede(grant, issuer, subject, ACT_PUBLISH, 21, top, 6)) eq 0 { redde 4; }
+    // 11 issuer mismatch
+    issuer[0] = 0x00;
+    si scribe(s, concede(grant, issuer, subject, ACT_PUBLISH, 15, top, 6)) eq 0 { redde 4; }
+    issuer[0] = 0xa1;
+    // 12 topic deny
+    imple_titulum(top, 0x76, 0x6f, 0x69, 0x63, 0x65, 0, 0, 0, 5);
+    si scribe(s, concede(grant, issuer, subject, ACT_PUBLISH, 15, top, 5)) eq 0 { redde 4; }
+
+    // envelope header
+    mutabilis cap: acies<u8, 24> = [0; 24];
+    obsigna_caput(cap, 1, 4, 8, 9, 11);
+    // 13 header ok
+    si scribe(s, lege_caput(cap)) eq 0 { redde 4; }
+    cap[0] = 0;
+    // 14 bad magic
+    si scribe(s, lege_caput(cap)) eq 0 { redde 4; }
+
+    // handshake message
+    mutabilis hello: acies<u8, 168> = [0; 168];
+    mutabilis eph: acies<u8, 32> = [0; 32];
+    mutabilis stat: acies<u8, 32> = [0; 32];
+    mutabilis nonce: acies<u8, 32> = [0; 32];
+    mutabilis sig: acies<u8, 64> = [0; 64];
+    eph[0] = 1; stat[0] = 2; nonce[0] = 3; sig[0] = 4;
+    obsigna_nuntium(hello, IUNGE_CLIENT_HELLO, IUNGE_CLIENT, eph, stat, nonce, sig);
+    // 15 hello ok
+    si scribe(s, lege_nuntium(hello)) eq 0 { redde 4; }
+    hello[0] = 0;
+    // 16 bad hello magic
+    si scribe(s, lege_nuntium(hello)) eq 0 { redde 4; }
+
+    // state machine client
+    mutabilis st: acies<u8, 24> = [0; 24];
+    pone_status(st, IUNGE_CLIENT);
+    // 17 init
+    si scribe(s, cape_status(st)) eq 0 { redde 4; }
+    // 18 hello sent
+    si scribe(s, ordina_status(st, 1, IUNGE_CLIENT_HELLO)) eq 0 { redde 4; }
+    // 19 established
+    si scribe(s, ordina_status(st, 3, IUNGE_SERVER_HELLO)) eq 0 { redde 4; }
+    // 20 replay hello -> failed
+    si scribe(s, ordina_status(st, 3, IUNGE_SERVER_HELLO)) eq 0 { redde 4; }
+
+    // nonce counters
+    pone_status(st, IUNGE_CLIENT);
+    ordina_status(st, 1, IUNGE_CLIENT_HELLO);
+    ordina_status(st, 3, IUNGE_SERVER_HELLO);
+    // 21 tx increment ok
+    si scribe(s, numera_nonce(st, 0, 0)) eq 0 { redde 4; }
+    // 22 rx expect 0 ok
+    si scribe(s, numera_nonce(st, 1, 0)) eq 0 { redde 4; }
+    // 23 rx replay 0 rejected
+    si scribe(s, numera_nonce(st, 1, 0)) eq 0 { redde 4; }
+    // 24 rx skip-ahead rejected
+    si scribe(s, numera_nonce(st, 1, 5)) eq 0 { redde 4; }
+
+    // 25 server out-of-order: ServerHello before ClientHello
+    pone_status(st, IUNGE_SERVER);
+    si scribe(s, ordina_status(st, 3, IUNGE_SERVER_HELLO)) eq 0 { redde 4; }
+
+    si scribe(s, 0xa5) eq 0 { redde 4; }
+    redde 0;
+}

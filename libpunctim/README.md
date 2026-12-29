@@ -19,5 +19,11 @@ When `exsc` is available the certified Exsecutor codec is compiled with
 Optional Opus decode: `pkg-config opus` enables `punctim_opus_*`
 (`include/punctim_opus.h`). Without libopus the helper is a stub.
 
+Optional Event Fabric crypto: `pkg-config libsodium` enables
+`punctim_fabric_*` (`include/punctim_fabric.h`). Without libsodium those
+calls return `PUNCTIM_ERR_UNSUPPORTED`. Topic matching, ACLs, envelope
+framing, and the handshake state machine come from `exsecutor/fabric/`
+when `exsc` is present, otherwise from the C11 fallback.
+
 Engine bindings: [`bindings/`](bindings/) and
 [`../Documentation/ENGINE_BINDINGS.md`](../Documentation/ENGINE_BINDINGS.md).

@@ -22,7 +22,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio"]
+dev = ["pytest", "pytest-asyncio", "cryptography>=41"]
+fabric = ["cryptography>=41"]
 cli = ["rich>=13.0"]
 tui = ["rich>=13.0", "textual>=0.50"]
 api = ["fastapi>=0.100", "uvicorn>=0.20"]

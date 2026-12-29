@@ -8,6 +8,14 @@ reserved for when the full advertised language set is green in CI.
 ## [Unreleased]
 
 ### Added
+- **Universal Event Fabric v0.2 (Phase 1).** Outer application envelopes
+  with Ed25519 identity, signed topic ACLs, optional commodity AEAD, and a
+  textbook `crypto_kx` + Ed25519 mutual handshake. Protocol matching, ACL
+  verdicts, framing, and handshake state live in `exsecutor/fabric/`
+  (pure Exsecutor; `fasmg` vs `--emitte c` differential). `libpunctim`
+  links `libsodium` when present and stubs with `SODIUM=0`. The 17-byte
+  `DeModFrame` path is unchanged. See
+  [`Documentation/EVENT_FABRIC_ROADMAP.md`](Documentation/EVENT_FABRIC_ROADMAP.md).
 - **Automated releases and Pages landing page.** Tag pushes of `v*` run
   `.github/workflows/release.yml`: native bundles, GitHub Release assets,
   `ghcr.io/alh477/punctim`, and optional PyPI Trusted Publishing.
