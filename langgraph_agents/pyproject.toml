@@ -1,3 +1,8 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# Packaging for the Punctim LangGraph agent CLI / TUI / Fluxer sidecar.
+# Prefer the repo-root pyproject.toml (`pip install ".[all]"`) so the
+# integrations.fluxer package is included. This file remains installable
+# for the agent CLI itself: `pip install ./langgraph_agents[tui]`.
 [build-system]
 requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
@@ -22,9 +27,27 @@ cli = ["rich>=13.0"]
 tui = ["rich>=13.0", "textual>=0.50"]
 api = ["fastapi>=0.100", "uvicorn>=0.20"]
 mcp-server = ["mcp>=1.0,<2"]
+fluxer = ["websockets>=12"]
+livekit = ["livekit>=0.11"]
+all = [
+    "rich>=13.0",
+    "textual>=0.50",
+    "fastapi>=0.100",
+    "uvicorn>=0.20",
+    "mcp>=1.0,<2",
+    "websockets>=12",
+    "livekit>=0.11",
+    "pytest",
+    "pytest-asyncio",
+]
 
 [project.scripts]
 dcf-agent = "langgraph_agents.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["langgraph_agents*"]
+exclude = ["langgraph_agents.tests*"]
 
 [tool.pytest.ini_options]
 testpaths = ["langgraph_agents/tests"]

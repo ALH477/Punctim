@@ -56,13 +56,17 @@
         # `apps` (nix run) can reference them.
         agentPython = pkgs.python3.withPackages (ps: with ps; [
           langgraph langchain-core httpx pydantic rich textual pytest
-          fastapi uvicorn mcp
+          fastapi uvicorn mcp websockets
         ]);
+        agentPythonPath = ''
+            export PUNCTIM_ROOT="${self}"
+            export PYTHONPATH="${self}/langgraph_agents:${self}''${PYTHONPATH:+:$PYTHONPATH}"
+        '';
         agentCLI = pkgs.writeShellApplication {
           name = "dcf-agent";
           runtimeInputs = [ agentPython ];
           text = ''
-            export PYTHONPATH="${self}/langgraph_agents''${PYTHONPATH:+:$PYTHONPATH}"
+            ${agentPythonPath}
             exec ${agentPython}/bin/python -m langgraph_agents.cli "$@"
           '';
         };
@@ -70,7 +74,7 @@
           name = "dcf-agent-tui";
           runtimeInputs = [ agentPython ];
           text = ''
-            export PYTHONPATH="${self}/langgraph_agents''${PYTHONPATH:+:$PYTHONPATH}"
+            ${agentPythonPath}
             exec ${agentPython}/bin/python -m langgraph_agents.tui "$@"
           '';
         };
@@ -78,7 +82,7 @@
           name = "dcf-agent-serve";
           runtimeInputs = [ agentPython ];
           text = ''
-            export PYTHONPATH="${self}/langgraph_agents''${PYTHONPATH:+:$PYTHONPATH}"
+            ${agentPythonPath}
             exec ${agentPython}/bin/python -m langgraph_agents.cli serve "$@"
           '';
         };
@@ -86,7 +90,7 @@
           name = "dcf-agent-mcp";
           runtimeInputs = [ agentPython ];
           text = ''
-            export PYTHONPATH="${self}/langgraph_agents''${PYTHONPATH:+:$PYTHONPATH}"
+            ${agentPythonPath}
             exec ${agentPython}/bin/python -m langgraph_agents.cli mcp "$@"
           '';
         };
@@ -103,6 +107,30 @@
         };
 
         packages = rec {
+
+          # libpunctim — C11 game chat / voice / moderation library.
+          # exsc is a nativeBuildInput only: it emits C at build time and is
+          # never linked. Without a usable exsc the C11 fallback codec is used.
+          libpunctim = pkgs.stdenv.mkDerivation {
+            pname = "libpunctim";
+            version = "0.1.0";
+            src = self;
+            nativeBuildInputs = [ pkgs.gnumake pkgs.gcc pkgs.pkg-config ]
+              ++ pkgs.lib.optional (exsecutor.packages.${system} ? exsc)
+                   exsecutor.packages.${system}.exsc;
+            buildPhase = ''
+              runHook preBuild
+              make -C libpunctim all
+              runHook postBuild
+            '';
+            installPhase = ''
+              runHook preInstall
+              make -C libpunctim install PREFIX=$out LIBDIR=$out/lib INCLUDEDIR=$out/include
+              runHook postInstall
+            '';
+            meta.description = "Punctim C11 game chat, voice tap, and moderation library";
+            meta.license = pkgs.lib.licenses.lgpl3Only;
+          };
 
           # C SDK — builds the dcfnode mesh node (ProtoMessage/UDP + Faust modem).
           # src is the whole repo because the node includes the header-only codec
@@ -564,6 +592,16 @@
           #   docker run alh477/dcf-agent backends          # list LLM backends
           #   docker run alh477/dcf-agent chat "hi"         # one-shot chat
           # Encryption-free for export control purposes.
+          # Console entry points matching the Python package names.
+          dcf-agent = agentCLI;
+          punctim-fluxer = pkgs.writeShellApplication {
+            name = "punctim-fluxer";
+            runtimeInputs = [ agentCLI ];
+            text = ''
+              exec ${agentCLI}/bin/dcf-agent fluxer "$@"
+            '';
+          };
+
           docker-dcf-agent = pkgs.dockerTools.buildLayeredImage {
             name = "alh477/dcf-agent";
             tag = "latest";
@@ -977,6 +1015,8 @@
             mesh-http = mkApp meshHttp "dcf-mesh-http";
             mesh-viz = mkApp viz "dcf-mesh-viz";
             agent = mkApp agentCLI "dcf-agent";
+            dcf-agent = mkApp agentCLI "dcf-agent";
+            punctim-fluxer = mkApp self.packages.${system}.punctim-fluxer "punctim-fluxer";
             agent-tui = mkApp agentTUI "dcf-agent-tui";
             agent-serve = mkApp agentServe "dcf-agent-serve";
             agent-mcp = mkApp agentMCP "dcf-agent-mcp";
@@ -1113,7 +1153,7 @@
             packages = [
               (pkgs.python3.withPackages (ps: with ps; [
                 langgraph langchain-core httpx pydantic rich textual
-                fastapi uvicorn mcp
+                fastapi uvicorn mcp websockets
                 pytest pytest-asyncio
               ]))
             ];

@@ -21,6 +21,7 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -319,6 +320,48 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_fluxer(args: argparse.Namespace) -> int:
+    """Run the Fluxer chat + LiveKit voice/streaming sidecar bridge."""
+    from langgraph_agents.repo_paths import punctim_root
+
+    root = punctim_root()
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from integrations.fluxer.bridge import run_bridge
+
+    if args.policy:
+        os.environ["PUNCTIM_MODERATION_POLICY"] = args.policy
+    if args.db:
+        os.environ["PUNCTIM_WATCH_DB"] = args.db
+    if args.enforce:
+        os.environ["FLUXER_ENFORCE"] = "1"
+    bridge = run_bridge(
+        policy=args.policy,
+        db_path=args.db,
+        mock=args.mock,
+        enforce=args.enforce,
+        once=args.once or args.mock,
+    )
+    print(json.dumps({
+        "policy": bridge.policy.get("name"),
+        "flags": len(bridge.flags),
+        "enforce": bridge.config.enforce,
+        "db": args.db or os.environ.get("PUNCTIM_WATCH_DB", "punctim-watch.streamdb"),
+        "tui": "dcf-agent tui  # reads the same StreamDB watch store",
+    }, indent=2))
+    if args.mock and args.text:
+        flags = bridge.handle_message({
+            "id": "mock-1",
+            "channel_id": "c1",
+            "guild_id": "g1",
+            "content": args.text,
+            "author": {"id": args.peer or "00a1", "bot": False},
+        })
+        print(json.dumps({"mock_flags": flags}, indent=2))
+    bridge.close()
+    return 0
+
+
 # ── entry point ──────────────────────────────────────────────────────────────
 
 def build_parser() -> argparse.ArgumentParser:
@@ -399,6 +442,20 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("mcp", help="Start the MCP server (stdio transport)")
     p.add_argument("--config", default="agents.jsonc", help="Path to agents.jsonc")
     p.set_defaults(func=cmd_mcp)
+
+    # fluxer sidecar
+    p = sub.add_parser("fluxer", help="Run the Fluxer chat + LiveKit voice/streaming sidecar")
+    p.add_argument("--policy", default="",
+                    help="Moderation preset: family-safe, game-server, chat-community")
+    p.add_argument("--db", default="", help="StreamDB path (default $PUNCTIM_WATCH_DB)")
+    p.add_argument("--enforce", action="store_true",
+                    help="Opt-in enforcement hooks (warn/timeout/delete/kick/ban)")
+    p.add_argument("--mock", action="store_true",
+                    help="Use offline Gateway + LiveKit mocks (tests / dry run)")
+    p.add_argument("--once", action="store_true", help="Process one Gateway pump then exit")
+    p.add_argument("--text", default="", help="With --mock, pre-screen this chat line")
+    p.add_argument("--peer", default="", help="Peer id for --text")
+    p.set_defaults(func=cmd_fluxer)
 
     return parser
 

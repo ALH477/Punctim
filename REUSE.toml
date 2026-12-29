@@ -89,6 +89,12 @@ SPDX-FileCopyrightText = "2026 DeMoD LLC"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
+path = "libpunctim/VERSION"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 DeMoD LLC"
+SPDX-License-Identifier = "LGPL-3.0-only"
+
+[[annotations]]
 path = ["punctim_*.jsonl"]
 precedence = "override"
 SPDX-FileCopyrightText = "2025-2026 DeMoD LLC"
@@ -99,6 +105,17 @@ path = ["punctim_wire.jsonl", "punctim_adapter.jsonl", "punctim_certify.jsonl"]
 precedence = "override"
 SPDX-FileCopyrightText = "2025-2026 DeMoD LLC"
 SPDX-License-Identifier = "LGPL-3.0-only OR Apache-2.0"
+
+# Godot Engine GDExtension C API header, vendored from Godot 4.4-stable
+# core/extension/gdextension_interface.h. MIT; licence text in LICENSES/MIT.txt.
+[[annotations]]
+path = "libpunctim/bindings/godot/src/gdextension_interface.h"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2014-present Godot Engine contributors",
+  "2007-2014 Juan Linietsky, Ariel Manzur",
+]
+SPDX-License-Identifier = "MIT"
 
 # ── Third-party material ─────────────────────────────────────────────────────
 # GUI/Punctim-Comms-Review.html is a single-file bundle: DeMoD LLC's page and
@@ -146,6 +163,8 @@ path = [
   "LICENSING.md",
   "CONTRIBUTING.md",
   "CHANGELOG.md",
+  "Documentation/LAUNCH_KIT.md",
+  "README.md",
   "lua/LICENSING.md",
   ".github/workflows/wire-certify.yml",
   "web/scripts/inline-wasm.mjs",

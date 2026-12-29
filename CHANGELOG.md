@@ -8,6 +8,32 @@ reserved for when the full advertised language set is green in CI.
 ## [Unreleased]
 
 ### Added
+- **Packaging and launch kit.** `libpunctim` now installs headers, static and
+  shared libraries, and `punctim.pc` (`make -C libpunctim install`, `PREFIX` /
+  `DESTDIR`). `scripts/package-release.sh` writes versioned `libpunctim`, Unity
+  UPM, Godot, and Unreal archives plus `SHA256SUMS`. Root `pyproject.toml`
+  exposes `dcf-agent` with extras `tui`, `fluxer`, `livekit`, and `all`.
+  `deploy/Containerfile` and `deploy/docker-compose.moderation.yml` run the
+  Fluxer sidecar with a StreamDB volume and local Ollama triage.
+  [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md) holds the
+  release notes, Show HN, X, and Reddit drafts.
+- **Unity / Godot / Unreal bindings and optional Opus helper** on the
+  `libpunctim` C ABI (`libpunctim/bindings/`, `punctim_opus_*`). See
+  [`Documentation/ENGINE_BINDINGS.md`](Documentation/ENGINE_BINDINGS.md).
+- **`libpunctim` C11 library** (`libpunctim/`) — game text-chat pre-screen,
+  post-decoder PCM16 VAD/clipping/mic-spam, DeModFrame/SuperPack digest, and
+  policy presets. Builds with `cc`/`gcc`/`clang`. When `exsc` is present the
+  certified Exsecutor codec is compiled via `--emitte c`; otherwise a C11
+  fallback codec is used. Python `ctypes` bridge with pure-Python fallback.
+- **Fluxer sidecar** (`integrations/fluxer/`, `dcf-agent fluxer`) — Discord-
+  compatible Gateway/REST chat moderation plus a LiveKit voice and
+  video/screen-share tap. Standalone process: Punctim stays LGPL-3.0-only,
+  Fluxer stays AGPL-3.0. Default advisory mode; optional enforcement hooks.
+- **Shieldstral multimodal triage** (`langgraph_agents/shieldstral.py`) —
+  first-class local backend for Shieldstral / Ministral-3-3B (text + JPEG/PNG
+  `image_url` payloads, yes/no and JSON parsing). `family-safe` yes/uncertain
+  verdicts escalate to `PUNCTIM_ESCALATE_BACKEND`. LiveKit frame samples stay
+  metadata-only unless `PUNCTIM_PERSIST_FRAMES=1`.
 - **Multi-kind agent presence & ping** (`matrix-bridge/dcf_presence.py`,
   `matrix-bridge/a2a_ping.py`, `exsecutor/agent/`) — a pinger that discovers and pings
   several kinds of agents on one machine over the DCF mesh: Python `DcfTextNode` agents

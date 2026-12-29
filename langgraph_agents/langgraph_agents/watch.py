@@ -26,7 +26,9 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-_ROOT = Path(__file__).resolve().parents[2]
+from langgraph_agents.repo_paths import punctim_root
+
+_ROOT = punctim_root()
 sys.path.insert(0, str(_ROOT / "python" / "MCP"))
 sys.path.insert(0, str(_ROOT / "matrix-bridge"))
 

@@ -12,10 +12,11 @@ from __future__ import annotations
 import os
 import sys
 from collections import defaultdict
-from pathlib import Path
 from typing import Any
 
-_ROOT = Path(__file__).resolve().parents[2]
+from langgraph_agents.repo_paths import punctim_root
+
+_ROOT = punctim_root()
 sys.path.insert(0, str(_ROOT / "python" / "MCP"))
 
 from wirelab_core import FRAME_LEN, FRAME_TYPES, decode, syndrome  # noqa: E402

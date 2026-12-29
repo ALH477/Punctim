@@ -20,6 +20,9 @@ track the same umbrella version.
    git push origin vX.Y.Z
    ```
 5. Create the GitHub release from the tag, pasting the `CHANGELOG.md` section as the notes.
+   Attach the artifacts from `scripts/package-release.sh` (`dist/*.tar.gz`,
+   `dist/*.tgz`, `dist/SHA256SUMS`). Draft notes:
+   [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md).
 
 ## Publishing to language registries
 

@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// C++ usage. Blueprint: Get Game Instance -> Get Subsystem (Punctim) ->
+// bind OnVerdict / OnAudioFlagged, then call Ingest Text / Ingest Pcm16.
+
+#include "PunctimSubsystem.h"
+#include "Engine/GameInstance.h"
+
+void ModerateLobbyLine(UGameInstance* GameInstance, const FString& PeerId, const FString& Text)
+{
+	if (!GameInstance)
+		return;
+	UPunctimSubsystem* Punctim = GameInstance->GetSubsystem<UPunctimSubsystem>();
+	if (!Punctim)
+		return;
+	Punctim->SetPolicy(EPunctimPolicy::FamilySafe);
+	const FPunctimVerdict Verdict = Punctim->IngestText(PeerId, Text);
+	if (Verdict.bAutoEscalate || Verdict.bChildSafety)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("escalate %s: %s"), *Verdict.PeerId, *Verdict.Rationale);
+	}
+}

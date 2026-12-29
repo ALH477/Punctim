@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# Root packaging for the Punctim operator toolset: dcf-agent, TUI, Fluxer sidecar.
+# The certified Python SDK remains python/pyproject.toml (demod-dcf).
+#
+#   pip install ".[tui]"
+#   pip install ".[fluxer,livekit]"
+#   pip install ".[all]"
+#   dcf-agent --help
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "punctim-toolset"
+version = "0.1.0"
+description = "Punctim dcf-agent CLI, operator TUI, and Fluxer LiveKit moderation sidecar"
+readme = "langgraph_agents/README.md"
+requires-python = ">=3.11"
+license = "LGPL-3.0-only"
+authors = [{ name = "DeMoD LLC", email = "demodllc@gmail.com" }]
+keywords = ["punctim", "moderation", "dcf", "fluxer", "livekit"]
+dependencies = [
+    "langgraph>=0.2",
+    "langchain-core>=0.3",
+    "httpx>=0.27",
+    "aiohttp>=3.9",
+    "mcp>=1.0,<2",
+]
+
+[project.optional-dependencies]
+cli = ["rich>=13.0"]
+tui = ["rich>=13.0", "textual>=0.50"]
+api = ["fastapi>=0.100", "uvicorn>=0.20"]
+mcp-server = ["mcp>=1.0,<2"]
+fluxer = ["websockets>=12"]
+livekit = ["livekit>=0.11"]
+dev = ["pytest", "pytest-asyncio"]
+all = [
+    "rich>=13.0",
+    "textual>=0.50",
+    "fastapi>=0.100",
+    "uvicorn>=0.20",
+    "mcp>=1.0,<2",
+    "websockets>=12",
+    "livekit>=0.11",
+    "pytest",
+    "pytest-asyncio",
+]
+
+[project.scripts]
+dcf-agent = "langgraph_agents.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ALH477/Punctim"
+Documentation = "https://github.com/ALH477/Punctim/tree/main/Documentation"
+Repository = "https://github.com/ALH477/Punctim"
+
+[tool.setuptools]
+packages = ["langgraph_agents", "integrations", "integrations.fluxer"]
+
+[tool.setuptools.package-dir]
+langgraph_agents = "langgraph_agents/langgraph_agents"
+integrations = "integrations"

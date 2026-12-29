@@ -4,8 +4,7 @@
 
 **Puncti-chan** is the official mascot of Punctim. She carries the Super Pack: a 32-byte dual frame holding two 17-byte frames.
 
-<img width="1254" height="1254" alt="image" src="https://github.com/user-attachments/assets/69549629-d990-4192-befd-931a94b14c43" />
-
+Punctim is a **deterministic wire protocol plus a game / voice / chat moderation toolset**. The certified quantum is the 17-byte `DeModFrame` (and the 32-byte `SuperPack` pair). The Exsecutor codec certifies **246/246** golden vectors. `libpunctim` is the C11 core engines link. Unity, Godot 4.x, and Unreal 5.x bindings sit on that ABI. The Fluxer sidecar taps Discord-compatible chat plus LiveKit voice and screen-share. Moderation is three stages: a **zero-token** deterministic pre-screen, optional local FOSS / Shieldstral triage, then Grok / xAI escalation, with a StreamDB audit trail and an operator TUI.
 
 **0.x — pre-release, in active development**
 **Developed by DeMoD LLC**  
@@ -31,12 +30,105 @@
 
 https://github.com/user-attachments/assets/4f167206-7c25-4f70-b277-4f23d707cb7f
 
+## Who it's for
+
+- **Indie game studios** that want lobby chat, post-decoder voice taps, and DeModFrame digest checks inside Unity, Godot, or Unreal without sending every line to a cloud API.
+- **FOSS chat / Fluxer hosts** that need a sidecar for Gateway chat and LiveKit rooms, with advisory defaults and optional enforcement hooks.
+- **Family and child-safe communities** that want `family-safe` policy, local pre-screen, and human review in the TUI before any punitive action.
+
+Launch copy, release notes, and community posts live in [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md). Binary bundles: `scripts/package-release.sh`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph engines [Game engines]
+    Unity[Unity UPM]
+    Godot[Godot 4 GDExtension]
+    Unreal[Unreal 5 plugin]
+  end
+  subgraph core [LGPL-3.0-only]
+    Wire["17-byte DeModFrame / 32-byte SuperPack"]
+    Lib[libpunctim C11]
+    Agent[dcf-agent TUI + StreamDB]
+  end
+  subgraph sidecar [Fluxer sidecar — network only]
+    Chat[Gateway chat]
+    LK[LiveKit voice / screen-share]
+  end
+  subgraph stages [Moderation stages]
+    Pre[Zero-token pre-screen]
+    Local[Local FOSS / Shieldstral]
+    Esc[Grok / xAI escalation]
+  end
+  Unity --> Lib
+  Godot --> Lib
+  Unreal --> Lib
+  Wire --> Lib
+  Chat --> Pre
+  LK --> Pre
+  Lib --> Pre
+  Pre --> Local
+  Local --> Esc
+  Pre --> Agent
+  Local --> Agent
+  Esc --> Agent
+```
+
+Punctim (`LGPL-3.0-only`) never links Fluxer (`AGPL-3.0`). The sidecar is a separate process.
+
+## 60-second quickstarts
+
+**`libpunctim`**
+
+```bash
+make -C libpunctim all test example
+make -C libpunctim install PREFIX="$HOME/.local"
+pkg-config --cflags --libs punctim
+```
+
+**Operator TUI**
+
+```bash
+pip install ".[tui]"
+dcf-agent tui
+```
+
+**Fluxer sidecar (mock, no network)**
+
+```bash
+pip install ".[fluxer]"
+dcf-agent fluxer --mock --policy family-safe --text "hello" --peer 00a1
+```
+
+**Self-hosted compose** (sidecar + StreamDB volume + local Ollama triage; bring your own Fluxer instance):
+
+```bash
+cp deploy/.env.example deploy/.env   # fill tokens; never commit .env
+docker compose -f deploy/docker-compose.moderation.yml --env-file deploy/.env up --build
+```
+
+Release tarballs: `scripts/package-release.sh` writes `libpunctim-<ver>-<arch>.tar.gz`, Unity UPM `.tgz`, Godot and Unreal archives, and `SHA256SUMS` under `dist/`.
+
+## Versus cloud-only moderation SaaS
+
+This is an architecture comparison, not a latency benchmark. Punctim does not publish invented round-trip numbers.
+
+| | Punctim toolset | Typical cloud-only moderation SaaS |
+| --- | --- | --- |
+| First decision | In-process `libpunctim` / Python pre-screen; spends **zero LLM tokens** | Usually a remote API call per message or clip |
+| Token cost | Tokens only if triage or escalation runs | Tokens or vendor units on the common path |
+| Privacy default | Raw audio/frames are **not** stored unless `PUNCTIM_PERSIST_AUDIO=1` or `PUNCTIM_PERSIST_FRAMES=1` | Vendor retention policy |
+| Licence boundary | Library `LGPL-3.0-only`; Fluxer stays `AGPL-3.0` across the network | Proprietary service terms |
+| Offline | Pre-screen, mock Fluxer, and local models work without a vendor | Requires the vendor endpoint |
+| Human review | StreamDB `pending` records + `dcf-agent tui` approve/dismiss | Vendor console |
+
 ## Overview
 Punctim is a free and open-source software (FOSS) framework evolved from the DeMoD Secure Protocol (a historical name only: DCF has no confidentiality, authentication or tamper protection — see [`Documentation/DCF_SECURITY_EXPOSURE.md`](Documentation/DCF_SECURITY_EXPOSURE.md)), designed for low-latency, modular, and interoperable data exchange. It targets applications like IoT messaging, real-time gaming synchronization, distributed computing, and edge networking. Punctim features a handshakeless design and a compatibility layer for UDP, TCP, WebSocket, and gRPC transports, aiming at peer-to-peer (P2P) networking with self-healing redundancy.
 
 The one invariant that is real and certified today is the **wire quantum**: the 17-byte `DeModFrame`. Everything else — audio, game state, transports — is an *adapter* over it, and the cross-language **certificate** (`Documentation/golden_vectors.json`) is the contract that keeps the implementations byte-identical. The linkable library is **LGPL-3.0**; GPL-3.0 is scoped to the bundled DOOM example only.
 
-The framework is intended to be hardware- and language-agnostic across embedded devices (e.g., Raspberry Pi), cloud servers, and mobile platforms. The breadth of that intent is not the breadth of what ships today — see the status tiers immediately below for the truthful, per-language state. Higher-level framework features (a monitoring TUI, AI-driven topology optimization) are **planned**, not present in the current release; a CLI now ships for the medium layer (`punctim`, [below](#deterministic-across-mediums)) (see [`Documentation/DCF_CODE_REVIEW.md`](Documentation/DCF_CODE_REVIEW.md), item D1). The mesh *control* layer is a different story, and this section of the README was stale about it: peer-health tracking, RTT grouping, RTT-weighted Dijkstra route selection, master election and failover **ship today** as **DCF-Mesh**, an opt-in adapter that a node runs in `auto`/`master` mode — see [Adapters over the quantum](#adapters-over-the-quantum).
+The framework is intended to be hardware- and language-agnostic across embedded devices (e.g., Raspberry Pi), cloud servers, and mobile platforms. The breadth of that intent is not the breadth of what ships today — see the status tiers immediately below for the truthful, per-language state. The operator TUI (`dcf-agent tui`) ships for watch / moderation review. AI-driven topology optimization remains **planned**. A CLI ships for the medium layer (`punctim`, [below](#deterministic-across-mediums)) (see [`Documentation/DCF_CODE_REVIEW.md`](Documentation/DCF_CODE_REVIEW.md), item D1). The mesh *control* layer is a different story, and this section of the README was stale about it: peer-health tracking, RTT grouping, RTT-weighted Dijkstra route selection, master election and failover **ship today** as **DCF-Mesh**, an opt-in adapter that a node runs in `auto`/`master` mode — see [Adapters over the quantum](#adapters-over-the-quantum).
 
 <img width="3888" height="2208" alt="image" src="https://github.com/user-attachments/assets/1294e4e6-906c-42ef-af0d-c192056803ea" />
 
@@ -226,13 +318,14 @@ Present today (certified or shipping):
 - **Self-healing mesh (DCF-Mesh — shipped)**: peer-liveness FSM, RTT-based grouping, RTT-weighted Dijkstra route selection, master election, and decentralized failover — the algorithm layer and the REPORT/ROLE control adapter certified across C/Rust/Python/Go, with live runtimes in the **Go, C, Rust and Python** nodes. Opt-in: a node runs it in `auto`/`master` mode, and plain `p2p` nodes are unaffected. (This was listed as "planned" in earlier revisions; it ships. What remains planned is the *AI-driven* layer on top of it.) See [Adapters over the quantum](#adapters-over-the-quantum).
 - **Handshakeless, encryption-free design**: low-overhead framing for real-time use; encryption-free by design for EAR/ITAR export compliance.
 - **LangGraph multi-agent system (`langgraph_agents/`)**: LLM-powered agents that communicate over the DCF mesh via MCP tools. Pluggable backends (echo, Grok subscription, local FOSS, hosted APIs), coordinator-based routing, a DeMoDFrame watch officer with moderation presets (`family-safe`, `game-server`, `chat-community`), a zero-token pre-screen, StreamDB audit trail, and an audio grabber (VAD, mic-spam, optional STT). Rich CLI + Textual TUI. Encryption-free for export control purposes — agents communicate over the same plaintext DCF transport, not a separate encrypted channel.
+- **`libpunctim` + Fluxer sidecar**: C11 library (`libpunctim/`) for game text chat, post-decoder PCM16 voice taps, and DeModFrame digest moderation. Game engines link `punctim.h` or the Unity / Godot / Unreal bindings in `libpunctim/bindings/` (see [`Documentation/ENGINE_BINDINGS.md`](Documentation/ENGINE_BINDINGS.md)). The Fluxer adapter (`integrations/fluxer/`, `dcf-agent fluxer`) is a standalone sidecar so Punctim (`LGPL-3.0-only`) never links Fluxer (`AGPL-3.0`). Local multimodal triage can use the `shieldstral` backend. See [`Documentation/LIBPUNCTIM_AND_FLUXER.md`](Documentation/LIBPUNCTIM_AND_FLUXER.md).
 - **Open Source**: LGPL-3.0 (library) ensures transparency and community contributions.
 
 Planned / in progress (design goals, not the current release):
 - **Modularity & plugins**: standardized APIs and a plugin system for custom extensions — *partial / in progress*.
 - **Transport flexibility**: a compatibility layer for UDP, TCP, WebSocket, gRPC, and custom transports — *in progress*; full cross-language interoperability tracks the [language tiers](#language-status).
 - **AI-driven topology optimization**: using the DCF-Mesh metrics (peer status, RTT groups, route weights) to drive topology decisions automatically — **planned**. The metrics themselves, and the routing/role-assignment algorithms beneath them, ship today (see the shipped list above).
-- **Usability**: a TUI for monitoring — **planned**. (A CLI for automation ships for the medium layer: `punctim`, in five languages.)
+- **Usability**: the operator TUI ships as `dcf-agent tui` (watch feed, policy cycle, approve/dismiss). A CLI for automation ships for the medium layer: `punctim`, in five languages.
 - **Persistence**: **StreamDB** is **Lisp-SDK-only and experimental** (a Rust embedded key-value store via CFFI); extensions to other SDKs are aspirational, not shipping.
 
 ## Adapters over the quantum
