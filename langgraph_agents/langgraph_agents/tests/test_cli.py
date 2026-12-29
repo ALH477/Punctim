@@ -13,7 +13,7 @@ def test_parser_has_all_subcommands():
     cmds = set()
     for a in actions:
         cmds.update(a.choices.keys())
-    for expected in ("agents", "backends", "chat", "run", "status", "tui"):
+    for expected in ("agents", "backends", "chat", "run", "status", "tui", "watch"):
         assert expected in cmds, f"missing subcommand: {expected}"
 
 
@@ -89,6 +89,19 @@ def test_sierpinski_grows_with_depth():
     shallow = len(_sierpinski(depth=1).split("\n"))
     deep = len(_sierpinski(depth=3).split("\n"))
     assert deep > shallow
+
+
+def test_cmd_watch_family_safe_text(capsys, tmp_path):
+    db = tmp_path / "watch.db"
+    rc = main([
+        "watch", "--db", str(db), "--policy", "family-safe",
+        "--text", "how old are you? add me on snapchat", "--peer", "00a1",
+    ])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "family-safe" in captured.out
+    assert "escalate" in captured.out
+    assert "child_safety" in captured.out or "off_platform" in captured.out
 
 
 def test_banner_shown_on_every_command(capsys):

@@ -64,13 +64,11 @@ same "rendezvous, not a connection" model as the rest of DCF.
 ## The Exsecutor agent
 
 The Exsecutor presence agent (`exsecutor/agent/`) answers PINGs from an Exsecutor
-runtime.  Exsecutor's `rete` (network) atom is declared (`exsecutor` spec §4.6) but
-**not derivable** (§4.7), and the prelude's syscall table lists `rete` as `[OPEN]`
-with no routines — so an `.exsc` program cannot open a UDP socket.  The agent instead
-speaks the **`stdio:` medium** (`DCF_MEDIUM_SPEC.md`, stream class): the host driver
-feeds it whole 17-byte `DeModFrame`s on **stdin** and reads whole frames from
-**stdout**.  Its audited syscall set is `read(0)` / `write(1)` / `exit_group(231)` —
-the same set the entry-23 certificate binary audits to.
+runtime. The stdio driver (`driver.exsc`) still speaks the **`stdio:` medium**
+so `a2a_ping.py ping-exsc` can drive it over a pipe. A second unit,
+`nodus.exsc`, derives `rete` from `Christus` and answers one UDP PING on
+`127.0.0.1:17777`. `Datagramma.recipe_ex` does not return the sender address,
+so the UDP reply target is compiled in as `127.0.0.1:17778`.
 
 The agent implements the DCF-Text L2 framing itself, minimally, for the one message
 shape it needs: a presence payload is ≤ 40 bytes, so it always fits in one data

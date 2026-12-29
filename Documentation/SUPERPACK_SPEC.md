@@ -107,6 +107,7 @@ the committed copies, and runs each language's SuperPack cert:
 | Haskell | `haskell/src/DCF/Transport/SuperPack.hs` | folded into `haskell/test/Certify.hs` |
 | Lua | `lua/dcf_superpack.lua` | self-certs on load (embedded vectors) |
 | Lisp | `lisp/src/wire.lisp` (`pack-super`/`unpack-super`) | self-certs on load (embedded vectors) |
+| Exsecutor | `exsecutor/superpack.exsc` | `exsecutor/certify.sh` (7/7 cases) |
 
 `pytest matrix-bridge/tests/test_bridge_wire.py` additionally pins size,
 losslessness, the golden joint CRC, tamper detection, and rejection of corrupt

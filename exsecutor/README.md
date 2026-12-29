@@ -47,25 +47,33 @@ publica structura DeModFrame {
 | `codex.exsc` | the codec. Pure: no `poscit`, no `initium`, no capability reachable |
 | `probatio.exsc` | the driver; writes the certification stream to stdout |
 | `expecta.py` | builds the expected stream from `Documentation/golden_vectors.json` and compares section by section |
-| `certify.sh` | compiles, runs, and compares. Skips cleanly without a toolchain |
+| `superpack.exsc` | 32-byte SuperPack container (Punctim-original; kept out of the entry-23 unit) |
+| `superpack_probatio.exsc` | SuperPack certification driver |
+| `expecta_superpack.py` | compares SuperPack output to `Documentation/superpack_vectors.json` |
+| `digest.exsc` | pure frame/SuperPack pre-digest (compact facts for the watch officer) |
+| `digest_probatio.exsc` | digest driver: stdin units → 8-byte fact records |
+| `agent/` | presence + UDP watch node; compiles against `demodframe.exsc` and `codex.exsc` |
+| `certify.sh` | compiles, runs, mutation-checks, SuperPack-certs, and optionally diffs `--emitte c`. Skips cleanly without a toolchain |
 
 The compile unit is **order-sensitive**: declaration, then codec, then driver.
 
 ## Toolchain
 
 Certifying needs the `exsc` compiler, which this repo does not ship, and `fasmg`
-to assemble what `exsc` emits. The only thing you must provide is **fasmg**:
+to assemble what `exsc` emits. With Nix available, both scripts are self-sufficient:
 
 ```sh
-nix shell nixpkgs#fasmg --command ./exsecutor/certify.sh
+./exsecutor/certify.sh
+./exsecutor/agent/selftest.sh
 ```
 
-`certify.sh` supplies the rest itself — it takes `exsc` from `$EXSC`, or `PATH`,
-or builds the pinned upstream one with `nix build .#exsc`, and it sets fasmg's
-`$INCLUDE` from `nix build .#fasmg-x86` rather than inheriting it. That last part
-matters: without it the assemble step dies on `source file 'format/format.inc'
-not found`, and depending on the caller's environment for it would be precisely
-the ambient state Exsecutor exists to avoid.
+`certify.sh` and `selftest.sh` take `exsc` from `$EXSC`, or `PATH`, or
+`nix build .#exsc`; they take `fasmg` from `$FASMG`, or `PATH`, or
+`nix build .#fasmg`; and they set fasmg's `$INCLUDE` from `nix build .#fasmg-x86`
+rather than inheriting it. That last part matters: without it the assemble step
+dies on `source file 'format/format.inc' not found`, and depending on the
+caller's environment for it would be precisely the ambient state Exsecutor
+exists to avoid.
 
 Missing any of that, it **skips** (exit 0) so a plain checkout still runs every
 other certification — except under `PUNCTIM_REQUIRE_EXSECUTOR=1`, which CI sets

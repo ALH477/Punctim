@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// DCF SuperPack — a 32-byte container that losslessly carries TWO 17-byte
+// DeModFrame quanta. Punctim-original source (not an Exsecutor entry-23
+// file): it sits beside the certified codec so the 246-vector unit stays
+// byte-aligned with upstream, and SuperPack is certified separately against
+// Documentation/superpack_vectors.json.
+//
+// Pure: no `poscit`, no `initium`, no capability reachable.
+//
+// Layout (big-endian, 32 bytes) — Documentation/SUPERPACK_SPEC.md:
+//   [0]      sync   = 0xD3
+//   [1]      sflags = version[7:4]=1 | type[3:0]=SUPER (0x5)  => 0x15
+//   [2..15]  frame A core = A's bytes [1..14]
+//   [16..29] frame B core = B's bytes [1..14]
+//   [30..31] CRC-16/CCITT-FALSE over bytes [0..29]
+//
+// The compile unit is demodframe.exsc, then codex.exsc, then this file.
+// Helpers stay private: public names must decompose in lexicon.norma, and
+// this unit has no module boundary.
+
+// CRC-16/CCITT-FALSE over b[0..n) of a 32-byte buffer. Same polynomial and
+// init as the 17-byte codec; SuperPack covers 30 bytes, so the codec's
+// `acies<u8, 17>` CRC cannot be reused without changing entry-23.
+functio redundantia32(b: acies<u8, 32>, n: mensura) -> u16 {
+    mutabilis c: u16 = 0xffff;
+    per i in 0..n {
+        c = c aut ((b[i] sicut u16) sursum 8);
+        per k in 0..8 {
+            si c ge 0x8000 {
+                c = (c sursum 1) aut 0x1021;
+            } aliter {
+                c = c sursum 1;
+            }
+        }
+    }
+    redde c;
+}
+
+// True iff buf looks like a SuperPack (sync + version/type tag). Length is
+// the type.
+functio est_superpack(w: acies<u8, 32>) -> u8 {
+    si w[0] ne 0xd3 { redde 0; }
+    si w[1] ne 0x15 { redde 0; }
+    redde 1;
+}
+
+// Pack two valid frames. Returns 0 on success and writes (*out); 1 if either
+// inner frame fails `lege` (never pack a corrupt quantum).
+functio super_liga(a: acies<u8, 17>, b: acies<u8, 17>,
+                   out: &mutabilis acies<u8, 32>) -> u8 {
+    si lege(a) ne 0 { redde 1; }
+    si lege(b) ne 0 { redde 1; }
+    (*out)[0] = 0xd3;
+    (*out)[1] = 0x15;
+    per i in 0..14 {
+        (*out)[2 + i] = a[1 + i];
+        (*out)[16 + i] = b[1 + i];
+    }
+    firma c = redundantia32(*out, 30);
+    firma be = Syndroma { valor: c } sicut acies<u8, 2>;
+    (*out)[30] = be[0];
+    (*out)[31] = be[1];
+    redde 0;
+}
+
+// Rebuild one 17-byte frame from a 14-byte core starting at `off` in `w`.
+functio recrea_quantum(w: acies<u8, 32>, off: mensura,
+                       out: &mutabilis acies<u8, 17>) -> u8 {
+    (*out)[0] = 0xd3;
+    per i in 0..14 {
+        (*out)[1 + i] = w[off + i];
+    }
+    firma c = redundantia(*out, 15);
+    firma be = Syndroma { valor: c } sicut acies<u8, 2>;
+    (*out)[15] = be[0];
+    (*out)[16] = be[1];
+    redde lege(*out);
+}
+
+// Unpack: 0 ok, 1 bad sync, 2 bad version, 3 not SUPER type, 4 joint CRC,
+// 5 inner frame A refused, 6 inner frame B refused.
+functio super_solve(w: acies<u8, 32>,
+                    a: &mutabilis acies<u8, 17>,
+                    b: &mutabilis acies<u8, 17>) -> u8 {
+    si w[0] ne 0xd3 { redde 1; }
+    si (w[1] deorsum 4) ne 1 { redde 2; }
+    si (w[1] atque 0x0f) ne 0x05 { redde 3; }
+    // stored CRC is big-endian at bytes 30..31; read through a 2-byte view.
+    mutabilis crcbuf: acies<u8, 2> = [0; 2];
+    crcbuf[0] = w[30];
+    crcbuf[1] = w[31];
+    firma got = crcbuf sicut Syndroma;
+    si redundantia32(w, 30) ne got.valor { redde 4; }
+    si recrea_quantum(w, 2, a) ne 0 { redde 5; }
+    si recrea_quantum(w, 16, b) ne 0 { redde 6; }
+    redde 0;
+}

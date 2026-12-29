@@ -123,20 +123,21 @@ def cmd_agents(args: argparse.Namespace) -> int:
 
 def cmd_backends(args: argparse.Namespace) -> int:
     """List available LLM backends."""
-    from langgraph_agents.llm_node import BACKENDS
+    from langgraph_agents.llm_node import BACKENDS, describe_backend
 
     console, Table, *_ = _try_rich_print()
     if console and Table:
         table = Table(title="Available LLM Backends")
         table.add_column("Name", style="cyan")
+        table.add_column("Provider/model", style="green")
         table.add_column("Function", style="dim")
         for name, fn in sorted(BACKENDS.items()):
-            table.add_row(name, f"{fn.__module__}.{fn.__name__}")
+            table.add_row(name, describe_backend(name), f"{fn.__module__}.{fn.__name__}")
         console.print(table)
     else:
         print("Available LLM backends:")
         for name, fn in sorted(BACKENDS.items()):
-            print(f"  {name:<12} ({fn.__module__}.{fn.__name__})")
+            print(f"  {name:<16} {describe_backend(name):<24} ({fn.__module__}.{fn.__name__})")
     return 0
 
 
@@ -145,6 +146,10 @@ def cmd_chat(args: argparse.Namespace) -> int:
     from langgraph_agents.agent_graph import build_agent_graph
     from langgraph_agents.coordinator import build_coordinator_graph
 
+    if args.model or args.base_url:
+        from langgraph_agents.llm_node import make_provider_backend, register_provider
+        register_provider(args.backend, make_provider_backend(
+            args.backend, model=args.model, base_url=args.base_url))
     if args.graph == "coordinator":
         graph = build_coordinator_graph()
     else:
@@ -207,6 +212,90 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Inspect frames into StreamDB and optionally ask the watch officer."""
+    from langgraph_agents.watch import WatchStore, ask_officer, default_db_path, open_store, watch_bytes
+
+    db = open_store(args.db or default_db_path())
+    store = WatchStore(db, thread="ops")
+    from langgraph_agents.moderation import (
+        audit_record, load_policy, route_backend, screen_audio, screen_digest, screen_text,
+    )
+    policy = load_policy(args.policy, args.policy_file)
+    flags = []
+    if args.hex:
+        blob = bytes.fromhex(args.hex.replace(" ", ""))
+        events = watch_bytes(store, blob)
+        print(json.dumps(events, indent=2))
+        flags.extend(screen_digest(store.snapshot_for_llm(), policy))
+        if args.audio_frames:
+            from langgraph_agents.audio_pipeline import (
+                AudioFloodDetector, make_transcriber, prescreen_pcm, windows_from_frames,
+            )
+            flood = AudioFloodDetector()
+            audio_events = []
+            frames = [blob[i:i + 17] for i in range(0, len(blob) - len(blob) % 17, 17)]
+            for src, window in windows_from_frames(frames):
+                ev = prescreen_pcm(window, peer_id=f"{src:04x}")
+                audio_events.append(ev)
+                spam = flood.feed(ev)
+                if spam:
+                    audio_events.append(spam)
+                if ev.get("vad"):
+                    text = make_transcriber().transcribe(window)
+                    if text:
+                        flags.extend(screen_text(text, policy, peer_id=f"{src:04x}"))
+            flags.extend(screen_audio(audio_events, policy))
+            print(json.dumps(audio_events, indent=2))
+    else:
+        print(json.dumps(store.events(), indent=2))
+    if args.text:
+        flags.extend(screen_text(args.text, policy, peer_id=args.peer))
+    if args.audio_wav or args.audio_source:
+        from langgraph_agents.audio_pipeline import (
+            AudioFloodDetector, HostAudioGrabber, make_transcriber, prescreen_pcm,
+        )
+        if args.audio_wav:
+            grab = HostAudioGrabber.from_wav(args.audio_wav)
+        elif args.audio_source == "capture":
+            grab = HostAudioGrabber.from_capture()
+        elif args.audio_source == "-":
+            grab = HostAudioGrabber(source="stdin", pcm=sys.stdin.buffer.read())
+        else:
+            grab = HostAudioGrabber(source="file", path=args.audio_source)
+        flood = AudioFloodDetector()
+        audio_events = []
+        while True:
+            window = grab.read_window(3200)
+            if not window:
+                break
+            ev = prescreen_pcm(window, peer_id=args.peer)
+            audio_events.append(ev)
+            spam = flood.feed(ev)
+            if spam:
+                audio_events.append(spam)
+            if ev.get("vad"):
+                text = make_transcriber().transcribe(window)
+                if text:
+                    flags.extend(screen_text(text, policy, peer_id=args.peer))
+        flags.extend(screen_audio(audio_events, policy))
+        print(json.dumps(audio_events, indent=2))
+    for flag in flags:
+        store.audit(audit_record(policy, flag))
+    if flags:
+        print(json.dumps({"policy": policy["name"], "route": route_backend(flags, policy), "flags": flags}, indent=2))
+    if args.ask:
+        from langgraph_agents.llm_node import make_provider_backend, watch_backend
+        if args.backend and (args.model or args.base_url):
+            backend = make_provider_backend(args.backend, model=args.model, base_url=args.base_url)
+        else:
+            escalate = args.escalate or route_backend(flags, policy) == "escalate"
+            backend = watch_backend(escalate=escalate, override=args.backend)
+        print(ask_officer(store, args.ask, backend))
+    db.close()
+    return 0
+
+
 def cmd_tui(args: argparse.Namespace) -> int:
     """Launch the interactive TUI."""
     from langgraph_agents.tui import AgentTUI
@@ -251,7 +340,10 @@ def build_parser() -> argparse.ArgumentParser:
     # chat
     p = sub.add_parser("chat", help="One-shot: send a message, get response")
     p.add_argument("message", help="Message text to send")
-    p.add_argument("--backend", default="echo", help="LLM backend (echo, grok, glm5p2)")
+    p.add_argument("--backend", default="echo",
+                    help="LLM backend (echo, grok, xai, ollama, llamacpp, vllm, openai-compat, openai, anthropic, openrouter, glm5p2)")
+    p.add_argument("--model", default="", help="Override model name for the selected backend")
+    p.add_argument("--base-url", default="", help="Override OpenAI-compatible base URL")
     p.add_argument("--graph", default="base", choices=["base", "coordinator"],
                     help="Graph type (base or coordinator)")
     p.add_argument("--channel", default="cli", help="DCF channel name")
@@ -268,6 +360,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mesh-url", default="http://127.0.0.1:8765",
                     help="Mesh MCP server URL")
     p.set_defaults(func=cmd_status)
+
+    # watch
+    p = sub.add_parser("watch", help="Inspect DeMoDFrame bytes and record StreamDB watch events")
+    p.add_argument("--hex", default="", help="Hex-encoded frame bytes (17-byte units)")
+    p.add_argument("--ask", default="", help="Ask the watch officer about recorded events")
+    p.add_argument("--backend", default="", help="LLM backend for --ask (default: triage backend)")
+    p.add_argument("--escalate", action="store_true",
+                    help="Use the escalation backend (default grok) for this question")
+    p.add_argument("--model", default="", help="Override model name")
+    p.add_argument("--base-url", default="", help="Override OpenAI-compatible base URL")
+    p.add_argument("--db", default="", help="StreamDB path (default $PUNCTIM_WATCH_DB)")
+    p.add_argument("--policy", default="", help="Moderation preset: family-safe, game-server, chat-community")
+    p.add_argument("--policy-file", default="", help="Custom policy JSON or TOML")
+    p.add_argument("--text", default="", help="Chat/transcript text to pre-screen")
+    p.add_argument("--audio-wav", default="", help="WAV file to VAD/pre-screen")
+    p.add_argument("--audio-source", default="", help="PCM/FIFO/file path, or 'capture' for parec/pw-record/arecord")
+    p.add_argument("--audio-frames", action="store_true",
+                    help="Treat --hex frames as a DeMoDFrame audio payload stream")
+    p.add_argument("--peer", default="", help="Peer id for text/audio screening")
+    p.set_defaults(func=cmd_watch)
 
     # tui
     p = sub.add_parser("tui", help="Launch interactive TUI")

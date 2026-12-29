@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// UDP presence node. Derives `rete` and `horologium` from Christus, binds
+// 127.0.0.1:17777, answers one PING datagram (descriptor + data = 34 bytes)
+// with a PONG datagram, then exits. Reply target is compiled in as
+// 127.0.0.1:17778 because `Datagramma.recipe_ex` returns the byte count
+// only — the current rete surface does not expose the sender address.
+//
+// Timestamps: the 24-bit `tempus` field is the wall clock in microseconds,
+// truncated. The stdio driver keeps tempus = 0 so its PONG stays
+// byte-identical to the Python oracle.
+//
+// Compile unit: ../demodframe.exsc, ../codex.exsc, presence.exsc, this file.
+
+firma NODUS_PORTUS: u16 = 17777;
+firma PINGER_PORTUS: u16 = 17778;
+firma LOOPBACK: u32 = 2130706433;   // 127.0.0.1 host order
+
+functio recipe_n(u: Datagramma, buf: &mutabilis acies<u8, 64>, n: mensura) -> u8
+    poscit sicut u {
+    mutabilis b: acies<u8, 64> = [0; 64];
+    discerne u.recipe_ex(b, n) {
+        casus prosperum(got) {
+            si got ne n { redde 0; }
+            per i in 0..n {
+                (*buf)[i] = b[i];
+            }
+            redde 1;
+        }
+        casus adversum(e) { redde 0; }
+    }
+}
+
+functio mitte_n(u: Datagramma, buf: acies<u8, 64>, n: mensura) -> u8
+    poscit sicut u {
+    discerne u.mitte_ad(buf, n, LOOPBACK, PINGER_PORTUS) {
+        casus prosperum(got) {
+            si got eq n { redde 1; }
+            redde 0;
+        }
+        casus adversum(e) { redde 0; }
+    }
+}
+
+functio tempus24(w: HorologiumMurale) -> u24 poscit sicut w {
+    firma ns = w.epocha_ns();
+    firma us = ns / 1000;
+    redde (us atque 0xffffff) sicut u24;
+}
+
+publica functio initium(m: Christus) -> u8 {
+    firma r = m.rete();
+    sub rete = r;
+    firma h = m.horologium();
+    sub horologium = h;
+    firma wall = HorologiumMurale.murale(h);
+    firma f = m.fortuna();
+    sub fortuna = f;
+    // Touch fortuna so the capability is real on this unit: a CSPRNG draw
+    // that is allowed to be any value, including zero. Failure is not fatal
+    // to presence; the draw is a liveness check of the atom.
+    firma _alea = f.alea_u32();
+
+    discerne Datagramma.liga(r, LOOPBACK, NODUS_PORTUS) {
+        casus adversum(e) { redde 1; }
+        casus prosperum(u) {
+            discerne u.paratus(5000) {
+                casus adversum(e) { redde 2; }
+                casus prosperum(rdy) {
+                    si rdy ne 1 { redde 2; }
+                }
+            }
+            mutabilis rx: acies<u8, 64> = [0; 64];
+            si recipe_n(u, rx, 34) ne 1 { redde 3; }
+
+            mutabilis desc: acies<u8, 17> = [0; 17];
+            mutabilis data: acies<u8, 17> = [0; 17];
+            per i in 0..17 {
+                desc[i] = rx[i];
+                data[i] = rx[17 + i];
+            }
+            si lege(desc) ne 0 { redde 4; }
+            si lege(data) ne 0 { redde 4; }
+            firma d = desc sicut DeModFrame;
+            firma flags: u8 = (d.onus deorsum 8) sicut u8;
+            si est_ping(flags) eq 0 { redde 5; }
+
+            mutabilis line: acies<u8, 64> = [0; 64];
+            firma llen = pinge_linia(line, genus_agentis(), GENUS_LEN,
+                                     NODUS, nomen(), NOMEN_LEN);
+            firma d2 = data sicut DeModFrame;
+            firma pid = packet_id_of(d2.numerus);
+            firma ts = tempus24(wall);
+
+            mutabilis out_desc = vacuum();
+            out_desc.genus = 0;
+            out_desc.numerus = seq_of(pid, 0);
+            out_desc.fons = NODUS;
+            out_desc.meta = d2.fons;
+            out_desc.tempus = ts;
+            mutabilis p0: u32 = ((llen sicut u32) sursum 16);
+            mutabilis p1: u32 = ((flags_pong() sicut u32) sursum 8);
+            out_desc.onus = p0 aut p1;
+            firma sealed_d = obsigna(out_desc);
+            firma wd = sealed_d sicut acies<u8, 17>;
+
+            mutabilis out_data = vacuum();
+            out_data.genus = 0;
+            out_data.numerus = seq_of(pid, 1);
+            out_data.fons = NODUS;
+            out_data.meta = d2.fons;
+            out_data.tempus = ts;
+            mutabilis b0: u8 = 0;
+            mutabilis b1: u8 = 0;
+            mutabilis b2: u8 = 0;
+            mutabilis b3: u8 = 0;
+            si llen gt 0 { b0 = line[0]; }
+            si llen gt 1 { b1 = line[1]; }
+            si llen gt 2 { b2 = line[2]; }
+            si llen gt 3 { b3 = line[3]; }
+            mutabilis q1: u32 = ((b0 sicut u32) sursum 24) aut ((b1 sicut u32) sursum 16);
+            mutabilis q2: u32 = ((b2 sicut u32) sursum 8) aut (b3 sicut u32);
+            out_data.onus = q1 aut q2;
+            firma sealed_a = obsigna(out_data);
+            firma wa = sealed_a sicut acies<u8, 17>;
+
+            mutabilis tx: acies<u8, 64> = [0; 64];
+            per i in 0..17 {
+                tx[i] = wd[i];
+                tx[17 + i] = wa[i];
+            }
+            si mitte_n(u, tx, 34) ne 1 { redde 6; }
+            discerne u.claude() {
+                casus prosperum(z) { redde 0; }
+                casus adversum(e) { redde 7; }
+            }
+        }
+    }
+}

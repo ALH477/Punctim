@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// Fast DeMoDFrame / SuperPack pre-digest. Pure: no `poscit`, no `initium`.
+// Uses the certified codec (`lege`, field access on `@transitus DeModFrame`)
+// and SuperPack unpack. Emits compact facts for the watch officer so the
+// LLM never has to read raw 17-byte dumps of ordinary traffic.
+//
+// Compile unit: demodframe.exsc, codex.exsc, superpack.exsc, this file.
+
+// Verdict: 0 ok, 1 sync, 2 version, 3 crc, 4 super-fail, 5 short.
+functio digest_genus(w: acies<u8, 17>) -> u8 {
+    redde lege(w);
+}
+
+// Pack a 17-byte frame into a compact 8-byte fact record:
+//   [0] verdict  [1] type  [2..3] seq  [4..5] src  [6..7] dst
+functio digest_factum(w: acies<u8, 17>, out: &mutabilis acies<u8, 8>) -> u8 {
+    firma v = lege(w);
+    (*out)[0] = v;
+    si v ne 0 {
+        (*out)[1] = 0;
+        (*out)[2] = 0;
+        (*out)[3] = 0;
+        (*out)[4] = 0;
+        (*out)[5] = 0;
+        (*out)[6] = 0;
+        (*out)[7] = 0;
+        redde v;
+    }
+    firma f = w sicut DeModFrame;
+    (*out)[1] = f.genus sicut u8;
+    firma seq = Syndroma { valor: f.numerus } sicut acies<u8, 2>;
+    firma src = Syndroma { valor: f.fons } sicut acies<u8, 2>;
+    firma dst = Syndroma { valor: f.meta } sicut acies<u8, 2>;
+    (*out)[2] = seq[0];
+    (*out)[3] = seq[1];
+    (*out)[4] = src[0];
+    (*out)[5] = src[1];
+    (*out)[6] = dst[0];
+    (*out)[7] = dst[1];
+    redde 0;
+}
+
+// Classify a 32-byte buffer: 1 SuperPack, 0 otherwise.
+functio digest_est_super(w: acies<u8, 32>) -> u8 {
+    redde est_superpack(w);
+}

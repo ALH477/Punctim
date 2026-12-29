@@ -25,8 +25,13 @@ mesh_recv → receive → route → process (LLM backend) → respond → mesh_s
 ```
 
 - **State graph**: LangGraph `StateGraph` with `AgentState` (messages, channel, sender, routing_decision, response, metadata).
-- **LLM backends**: `echo` (test), `grok` (xAI), `glm5p2` (Fireworks GLM-5p2). Any OpenAI-compatible endpoint can be added.
-- **Universal backend**: `UniversalBackend` class — one interface for any OpenAI-compatible API. 7 provider presets: Fireworks, OpenAI, Anthropic, Grok, Ollama, DeepSeek, OpenRouter.
+- **LLM backends**: `echo` (test), local FOSS (`ollama`, `llamacpp`, `vllm`, `openai-compat`), hosted (`grok` subscription, `xai`, `openai`, `anthropic`, `openrouter`), `glm5p2`.
+- **Two-tier watch**: `PUNCTIM_TRIAGE_BACKEND` (default `echo`) for routine digest questions; `PUNCTIM_ESCALATE_BACKEND` (default `grok`) for complex moderation. TUI: Ctrl+B cycles provider/model, Ctrl+E escalates the next turn.
+- **Watch officer**: inspects DeMoDFrames, records events and chat in StreamDB, and answers operator questions. CLI: `dcf-agent watch`. TUI: `dcf-agent tui`.
+- **Frame digest**: `langgraph_agents/digest.py` and `exsecutor/digest.exsc` classify frames/SuperPacks, track per-peer duplicates/gaps/bursts, and feed the LLM a compact summary instead of raw bytes. Thresholds: `PUNCTIM_DIGEST_BURST`, `PUNCTIM_DIGEST_GAP`.
+- **Moderation presets**: `--policy family-safe|game-server|chat-community` or `--policy-file`. A zero-token pre-screen scores wire, audio, and text cues. `family-safe` auto-escalates child-safety and high/critical flags. Actions stay advisory (`pending`) until an operator approves or dismisses them in the TUI (Ctrl+A / Ctrl+D). Ctrl+P cycles policy.
+- **Audio pipeline**: DeMoDFrame payload grabber, WAV/FIFO/host capture, VAD gating, clipping and mic-spam detection, optional STT (`PUNCTIM_STT=http|whisper.cpp`). Raw audio is not stored unless `PUNCTIM_PERSIST_AUDIO=1`.
+- **Universal backend**: `UniversalBackend` class — one interface for any OpenAI-compatible API. Provider presets include Grok subscription, xAI API key, Fireworks, OpenAI, Anthropic, Ollama, DeepSeek, OpenRouter.
 - **MCP tools**: `MeshSendTool`, `MeshRecvTool`, `MeshStatusTool` — LangChain tool wrappers that call the MCP server over HTTP.
 - **Streaming bridge**: chunks LLM responses to fit DCF-Text's per-message cap with UTF-8 boundary safety (never splits mid-character).
 - **Coordinator graph**: prefix-based routing to specialist subgraphs. Add new specialists by registering a process function.
@@ -55,6 +60,11 @@ dcf-agent serve --host 0.0.0.0 --port 8000
 
 # Start the MCP server (stdio)
 dcf-agent mcp
+
+# Watch frames and pre-screen chat under a moderation preset
+dcf-agent watch --hex "$FRAMES" --policy game-server
+dcf-agent watch --policy family-safe --text "hello" --peer 00a1
+dcf-agent watch --policy game-server --audio-wav clip.wav --peer 0003
 ```
 
 Every CLI command prints a Sierpinski triangle greeting banner.
@@ -70,10 +80,16 @@ Interactive Textual-based TUI with:
 - Message log (main panel, scrolling)
 - Input bar — type a message, press Enter to process
 - `Ctrl+B` — cycle LLM backend
+- `Ctrl+E` — escalate the next turn
+- `Ctrl+P` — cycle moderation policy (`family-safe` / `game-server` / `chat-community`)
+- `Ctrl+A` — approve the latest pending moderation alert
+- `Ctrl+D` — dismiss the latest pending moderation alert
 - `Ctrl+G` — cycle graph type (base / coordinator)
 - `Ctrl+S` — query mesh status
 - `Ctrl+T` — toggle Sierpinski triangle display
 - `Ctrl+C` — quit
+
+The status bar shows the active backend, moderation policy, audio/STT status, and pending alert count.
 
 ## HTTP API server
 
@@ -117,7 +133,8 @@ Exposes 7 MCP tools over stdio for any MCP client (Hermes, Claude, etc.):
 | Backend | Provider | Model |
 |---------|----------|-------|
 | `echo` | (local) | Mirrors input — for testing |
-| `grok` | xAI | grok-beta |
+| `grok` | Grok subscription (`cli-chat-proxy.grok.com`) | grok-4 |
+| `xai` | xAI developer API (`api.x.ai`) | grok-4 |
 | `glm5p2` | Fireworks | accounts/fireworks/models/glm-5p2 |
 
 ### Provider presets
@@ -127,10 +144,16 @@ Exposes 7 MCP tools over stdio for any MCP client (Hermes, Claude, etc.):
 | `fireworks` | glm-5p2 | `FIREWORKS_API_KEY` |
 | `openai` | gpt-4o | `OPENAI_API_KEY` |
 | `anthropic` | claude-sonnet-4 | `ANTHROPIC_API_KEY` |
-| `grok` | grok-beta | `XAI_API_KEY` |
-| `ollama` | llama3 | (none — local) |
+| `grok` | grok-4 | `GROK_ACCESS_TOKEN` or `~/.grok/auth.json` (`grok login`) |
+| `xai` | grok-4 | `XAI_API_KEY` |
+| `ollama` | llama3 | (none — local; `OLLAMA_BASE_URL`, `OLLAMA_MODEL`) |
+| `llamacpp` | local | optional `LLAMACPP_API_KEY`; `LLAMACPP_BASE_URL` default `http://127.0.0.1:8080/v1` |
+| `vllm` | local | optional `VLLM_API_KEY`; `VLLM_BASE_URL` default `http://127.0.0.1:8000/v1` |
+| `openai-compat` | local | `OPENAI_COMPAT_BASE_URL` required; key optional |
 | `deepseek` | deepseek-chat | `DEEPSEEK_API_KEY` |
 | `openrouter` | openai/gpt-4o | `OPENROUTER_API_KEY` |
+
+Local FOSS servers need no API key. A Grok subscription bearer is never attached to those hosts.
 
 Register custom providers at runtime via `agents.jsonc`:
 

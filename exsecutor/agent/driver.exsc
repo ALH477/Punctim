@@ -3,16 +3,12 @@
 //
 // The Exsecutor presence agent — a stdio pipe agent that answers PINGs.
 //
-// WHY STDIO AND NOT A SOCKET. Exsecutor's `rete` (network) atom is declared
-// (spec §4.6) but not derivable (§4.7: "the other atoms are declared and not
-// yet derivable"), and the prelude's syscall table lists `rete` as [OPEN]
-// with no routines — "No socket-family syscall appears here, and none ever
-// will without a `rete` routine" (compiler/x86_64/prelude/README.md). So an
-// .exsc program cannot open a UDP socket. The host driver feeds it whole
-// 17-byte DeModFrames on stdin and reads whole frames from stdout: exactly
-// the `stdio:` medium DCF_MEDIUM_SPEC.md already defines (stream class,
-// byte-wise scan). The audited syscall set stays read(0) / write(1) /
-// exit_group(231) — the same set the entry-23 certificate binary audits to.
+// STDIO PATH. The host feeds whole 17-byte DeModFrames on stdin and reads
+// whole frames from stdout: the `stdio:` medium DCF_MEDIUM_SPEC.md already
+// defines (stream class, byte-wise scan). This binary stays on
+// read(0) / write(1) / exit_group(231) so `a2a_ping.py ping-exsc` can keep
+// driving it over a pipe. The UDP node (`nodus.exsc`) is a separate unit
+// that derives `rete` from Christus.
 //
 // PROTOCOL. The stdio medium is framing-agnostic, so the agent implements the
 // DCF-Text L2 framing itself, minimally, for the one message shape it needs:
@@ -28,11 +24,10 @@
 // answer's seq echoes the PING's packet_id, and its src is the agent's
 // compiled-in node id; the dst is the PING's src.
 //
-// IDENTITY IS COMPILED IN. Exsecutor has no argv and no getenv (ambitus
-// beyond the standard streams is [OPEN]), so kind / node id / name are
-// literals served by the accessor functions in presence.exsc. Different
-// kinds of Exsecutor agent are different builds — the honest answer to
-// "no ambient state" (spec §1).
+// IDENTITY IS COMPILED IN. `ambitus` provides stdin and stdout, not argv,
+// so kind / node id / name are literals served by the accessor functions
+// in presence.exsc. Different kinds of Exsecutor agent are different
+// builds — the honest answer to "no ambient state" (spec §1).
 //
 // EXIT STATUS. 0 on clean EOF; 2 on a frame the codec refused (bad sync /
 // version / CRC) — the driver fails loudly rather than silently dropping,
@@ -192,7 +187,7 @@ functio tracta_missum(l: Lector, s: Scriptor, first: u8) -> u8 {
     redde 0;
 }
 
-publica functio initium(m: Mundus) -> u8 {
+publica functio initium(m: Christus) -> u8 {
     firma a = m.ambitus();
     sub ambitus = a;
     firma l = Lector.ab_introitu(a);

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 DeMoD LLC.
+//
+// SuperPack certification driver. Reads concatenated 34-byte pairs
+// (frame A || frame B) from stdin and, for each pair, writes:
+//   32 bytes  packed SuperPack
+//   17 bytes  unpacked frame A
+//   17 bytes  unpacked frame B
+//    1 byte   unpack verdict (0 = ok)
+// Stops at EOF. A short leftover is a loud failure (exit 3).
+// A pair whose pack or unpack fails is a loud failure (exit 2).
+//
+// The only capability named here is Christus, via ambitus stdin/stdout.
+// Compile unit: demodframe.exsc, codex.exsc, superpack.exsc, this file.
+
+functio lege_n(l: Lector, buf: &mutabilis acies<u8, 17>, n: mensura) -> u8 {
+    per i in 0..n {
+        mutabilis c: u16 = l.lege_octeto();
+        si c eq 256 { redde 0; }
+        (*buf)[i] = c sicut u8;
+    }
+    redde 1;
+}
+
+functio scribe_n17(s: Scriptor, w: acies<u8, 17>) -> u8 {
+    per i in 0..17 {
+        si s.scribe_octeto(w[i]) ne 1 { redde 0; }
+    }
+    redde 1;
+}
+
+functio scribe_n32(s: Scriptor, w: acies<u8, 32>) -> u8 {
+    per i in 0..32 {
+        si s.scribe_octeto(w[i]) ne 1 { redde 0; }
+    }
+    redde 1;
+}
+
+publica functio initium(m: Christus) -> u8 {
+    firma a = m.ambitus();
+    sub ambitus = a;
+    firma l = Lector.ab_introitu(a);
+    firma s = Scriptor.ad_exitum(a);
+
+    mutabilis first: u16 = l.lege_octeto();
+    dum first ne 256 {
+        mutabilis fa: acies<u8, 17> = [0; 17];
+        mutabilis fb: acies<u8, 17> = [0; 17];
+        fa[0] = first sicut u8;
+        per i in 1..17 {
+            mutabilis c: u16 = l.lege_octeto();
+            si c eq 256 { redde 3; }
+            fa[i] = c sicut u8;
+        }
+        si lege_n(l, fb, 17) ne 1 { redde 3; }
+
+        mutabilis packed: acies<u8, 32> = [0; 32];
+        si super_liga(fa, fb, packed) ne 0 { redde 2; }
+        si scribe_n32(s, packed) ne 1 { redde 4; }
+
+        mutabilis ua: acies<u8, 17> = [0; 17];
+        mutabilis ub: acies<u8, 17> = [0; 17];
+        firma v = super_solve(packed, ua, ub);
+        si v ne 0 { redde 2; }
+        si scribe_n17(s, ua) ne 1 { redde 4; }
+        si scribe_n17(s, ub) ne 1 { redde 4; }
+        si s.scribe_octeto(v) ne 1 { redde 4; }
+
+        first = l.lege_octeto();
+    }
+    redde 0;
+}
