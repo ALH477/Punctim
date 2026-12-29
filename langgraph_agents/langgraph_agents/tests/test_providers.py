@@ -14,7 +14,7 @@ from langgraph_agents.llm_node import (
 
 
 def test_foss_presets_are_first_class():
-    for name in ("ollama", "llamacpp", "vllm", "openai-compat"):
+    for name in ("ollama", "llamacpp", "vllm", "openai-compat", "shieldstral"):
         assert name in PROVIDER_PRESETS
         assert name in BACKENDS
 
