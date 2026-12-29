@@ -104,6 +104,30 @@
 
         packages = rec {
 
+          # libpunctim — C11 game chat / voice / moderation library.
+          # exsc is a nativeBuildInput only: it emits C at build time and is
+          # never linked. Without a usable exsc the C11 fallback codec is used.
+          libpunctim = pkgs.stdenv.mkDerivation {
+            pname = "libpunctim";
+            version = "0.1.0";
+            src = self;
+            nativeBuildInputs = [ pkgs.gnumake pkgs.gcc ]
+              ++ pkgs.lib.optional (exsecutor.packages.${system} ? exsc)
+                   exsecutor.packages.${system}.exsc;
+            buildPhase = ''
+              runHook preBuild
+              make -C libpunctim all
+              runHook postBuild
+            '';
+            installPhase = ''
+              mkdir -p $out/lib $out/include
+              cp libpunctim/libpunctim.a libpunctim/libpunctim.so $out/lib/
+              cp libpunctim/include/punctim.h $out/include/
+            '';
+            meta.description = "Punctim C11 game chat, voice tap, and moderation library";
+            meta.license = pkgs.lib.licenses.lgpl3Only;
+          };
+
           # C SDK — builds the dcfnode mesh node (ProtoMessage/UDP + Faust modem).
           # src is the whole repo because the node includes the header-only codec
           # at ../codec; the build only targets dcfnode (the 4-module spine is

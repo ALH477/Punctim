@@ -3,7 +3,7 @@
 # point for setup, certification, tests, docs, and the client (see README.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certify test-a2a io-matrix ci-local test docs client clean
+.PHONY: help setup certify test-a2a io-matrix ci-local test docs client clean libpunctim
 
 help: ## List the available tasks
 	@echo "Punctim / DCF — make targets:"
@@ -11,6 +11,7 @@ help: ## List the available tasks
 		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n",$$1,$$2}'
 	@echo ""
 	@echo "Toolchain: 'nix develop' (all langs) or './install_deps.sh' (native) — see README.md."
+	@echo "  libpunctim  build libpunctim.a / libpunctim.so (C11 game chat + voice moderation)"
 
 setup: ## Install native dependencies (distro-aware; prompts before installing)
 	./install_deps.sh
@@ -96,9 +97,13 @@ io-matrix: ## Build the punctim CLIs and run the cross-language medium I/O matri
 ci-local: ## Run the wire-certify CI workflow locally (host toolchains + nix for the rest)
 	bash .github/ci-local.sh
 
+libpunctim: ## Build libpunctim.a / libpunctim.so and run the C11 tests
+	$(MAKE) -C libpunctim all test example
+
 test: ## Run per-language tests (codec + rust + python; best-effort)
 	cd codec && cargo test
 	cd rust && cargo test
+	$(MAKE) -C libpunctim test
 	pytest python/tests/ || echo "(python tests skipped/failed — see output)"
 
 docs: ## Build the Sphinx HTML docs into Documentation/_build/html
@@ -111,3 +116,4 @@ client: ## Print how to run the Tauri comms client (needs the .#comms devshell)
 clean: ## Remove Rust build artifacts
 	cd codec && cargo clean
 	cd rust && cargo clean
+	$(MAKE) -C libpunctim clean

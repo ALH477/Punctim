@@ -25,7 +25,7 @@ mesh_recv → receive → route → process (LLM backend) → respond → mesh_s
 ```
 
 - **State graph**: LangGraph `StateGraph` with `AgentState` (messages, channel, sender, routing_decision, response, metadata).
-- **LLM backends**: `echo` (test), local FOSS (`ollama`, `llamacpp`, `vllm`, `openai-compat`), hosted (`grok` subscription, `xai`, `openai`, `anthropic`, `openrouter`), `glm5p2`.
+- **LLM backends**: `echo` (test), local FOSS (`ollama`, `llamacpp`, `vllm`, `openai-compat`, `shieldstral`), hosted (`grok` subscription, `xai`, `openai`, `anthropic`, `openrouter`), `glm5p2`.
 - **Two-tier watch**: `PUNCTIM_TRIAGE_BACKEND` (default `echo`) for routine digest questions; `PUNCTIM_ESCALATE_BACKEND` (default `grok`) for complex moderation. TUI: Ctrl+B cycles provider/model, Ctrl+E escalates the next turn.
 - **Watch officer**: inspects DeMoDFrames, records events and chat in StreamDB, and answers operator questions. CLI: `dcf-agent watch`. TUI: `dcf-agent tui`.
 - **Frame digest**: `langgraph_agents/digest.py` and `exsecutor/digest.exsc` classify frames/SuperPacks, track per-peer duplicates/gaps/bursts, and feed the LLM a compact summary instead of raw bytes. Thresholds: `PUNCTIM_DIGEST_BURST`, `PUNCTIM_DIGEST_GAP`.
@@ -65,6 +65,10 @@ dcf-agent mcp
 dcf-agent watch --hex "$FRAMES" --policy game-server
 dcf-agent watch --policy family-safe --text "hello" --peer 00a1
 dcf-agent watch --policy game-server --audio-wav clip.wav --peer 0003
+
+# Fluxer sidecar (chat + LiveKit voice/streaming). Secrets from the environment.
+dcf-agent fluxer --policy family-safe --db punctim-watch.streamdb
+dcf-agent fluxer --mock --policy family-safe --text "hello" --peer 00a1
 ```
 
 Every CLI command prints a Sierpinski triangle greeting banner.
@@ -150,6 +154,7 @@ Exposes 7 MCP tools over stdio for any MCP client (Hermes, Claude, etc.):
 | `llamacpp` | local | optional `LLAMACPP_API_KEY`; `LLAMACPP_BASE_URL` default `http://127.0.0.1:8080/v1` |
 | `vllm` | local | optional `VLLM_API_KEY`; `VLLM_BASE_URL` default `http://127.0.0.1:8000/v1` |
 | `openai-compat` | local | `OPENAI_COMPAT_BASE_URL` required; key optional |
+| `shieldstral` | mistralai/Shieldstral-1.0-3B | (none — local; `SHIELDSTRAL_BASE_URL` default `http://127.0.0.1:8000/v1`, `SHIELDSTRAL_MODEL`) |
 | `deepseek` | deepseek-chat | `DEEPSEEK_API_KEY` |
 | `openrouter` | openai/gpt-4o | `OPENROUTER_API_KEY` |
 

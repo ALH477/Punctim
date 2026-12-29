@@ -198,6 +198,15 @@ PROVIDER_PRESETS: dict[str, dict] = {
         "default_model": "local",
         "kind": "local",
     },
+    "shieldstral": {
+        "base_url": "http://127.0.0.1:8000/v1",
+        "base_url_env": "SHIELDSTRAL_BASE_URL",
+        "model_env": "SHIELDSTRAL_MODEL",
+        "api_key_env": "SHIELDSTRAL_API_KEY",
+        "default_model": "mistralai/Shieldstral-1.0-3B",
+        "kind": "local",
+        "multimodal": True,
+    },
     "deepseek": {
         "base_url": "https://api.deepseek.com/v1",
         "api_key_env": "DEEPSEEK_API_KEY",
@@ -241,6 +250,12 @@ def make_provider_backend(
             model=model or os.environ.get("GROK_MODEL") or preset["default_model"],
             token=api_key,
         )
+    if provider == "shieldstral":
+        from langgraph_agents.shieldstral import make_shieldstral_backend
+        url = base_url or os.environ.get("SHIELDSTRAL_BASE_URL", "") or preset["base_url"]
+        key = api_key or os.environ.get("SHIELDSTRAL_API_KEY", "")
+        mdl = model or os.environ.get("SHIELDSTRAL_MODEL", "") or preset["default_model"]
+        return make_shieldstral_backend(base_url=url, api_key=key, model=mdl)
     url = base_url or (
         os.environ.get(preset.get("base_url_env", ""), "") if preset.get("base_url_env") else ""
     ) or preset["base_url"]
@@ -312,7 +327,7 @@ BACKENDS: dict[str, Callable[[list[dict]], str]] = {
     "glm5p2": fireworks_backend,
 }
 for _preset_name in (
-    "ollama", "llamacpp", "vllm", "openai-compat",
+    "ollama", "llamacpp", "vllm", "openai-compat", "shieldstral",
     "openai", "anthropic", "openrouter", "deepseek", "fireworks",
 ):
     BACKENDS.setdefault(_preset_name, _preset_caller(_preset_name))
