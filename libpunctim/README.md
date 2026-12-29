@@ -11,3 +11,9 @@ make -C libpunctim example
 
 When `exsc` is available the certified Exsecutor codec is compiled with
 `--emitte c`. Without `exsc` the C11 fallback codec is used.
+
+Optional Opus decode: `pkg-config opus` enables `punctim_opus_*`
+(`include/punctim_opus.h`). Without libopus the helper is a stub.
+
+Engine bindings: [`bindings/`](bindings/) and
+[`../Documentation/ENGINE_BINDINGS.md`](../Documentation/ENGINE_BINDINGS.md).

@@ -68,9 +68,12 @@ child-safety cues.
 | Engine | How to link |
 | --- | --- |
 | C / C++ | `#include <punctim.h>`, link `libpunctim.a` or `-lpunctim -lm` |
-| Unreal | Third-party `libpunctim.so` / `.a`, C ABI wrapper in a module |
-| Unity | `[DllImport("punctim")]` against the C functions |
-| Godot | GDExtension or `ctypes`-style FFI to the same symbols |
+| Unreal | `libpunctim/bindings/unreal/` plugin (`UPunctimSubsystem`) |
+| Unity | `libpunctim/bindings/unity/` UPM package (`PunctimClient`) |
+| Godot | `libpunctim/bindings/godot/` GDExtension (`PunctimModerator`) |
+
+Build steps, ABI sizes, and the optional `libopus` helper:
+[`ENGINE_BINDINGS.md`](ENGINE_BINDINGS.md).
 
 The library never opens a socket and never stores raw PCM.
 
