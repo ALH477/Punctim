@@ -326,7 +326,7 @@ int punctim_fabric_hs_accept(punctim_fabric_session_t *s,
                              const uint8_t in[PUNCTIM_FABRIC_HS_MSG_BYTES],
                              uint8_t out_reply[PUNCTIM_FABRIC_HS_MSG_BYTES])
 {
-    uint8_t transcript[192];
+    uint8_t transcript[256]; /* PXF1-HS-SERVER || 6*32 = 206 bytes */
     uint8_t sig[64];
     size_t tlen = 0;
     unsigned char msg[168];
@@ -372,7 +372,7 @@ int punctim_fabric_hs_accept(punctim_fabric_session_t *s,
 int punctim_fabric_hs_finish(punctim_fabric_session_t *s,
                              const uint8_t in[PUNCTIM_FABRIC_HS_MSG_BYTES])
 {
-    uint8_t transcript[192];
+    uint8_t transcript[256]; /* PXF1-HS-SERVER || 6*32 = 206 bytes */
     size_t tlen = 0;
     unsigned char msg[168];
     if (!s || !in)
