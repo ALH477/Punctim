@@ -89,6 +89,12 @@ SPDX-FileCopyrightText = "2026 DeMoD LLC"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
+path = "libpunctim/VERSION"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 DeMoD LLC"
+SPDX-License-Identifier = "LGPL-3.0-only"
+
+[[annotations]]
 path = ["punctim_*.jsonl"]
 precedence = "override"
 SPDX-FileCopyrightText = "2025-2026 DeMoD LLC"
@@ -157,6 +163,8 @@ path = [
   "LICENSING.md",
   "CONTRIBUTING.md",
   "CHANGELOG.md",
+  "Documentation/LAUNCH_KIT.md",
+  "README.md",
   "lua/LICENSING.md",
   ".github/workflows/wire-certify.yml",
   "web/scripts/inline-wasm.mjs",

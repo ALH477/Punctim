@@ -59,7 +59,15 @@ ifeq ($(HAVE_OPUS),yes)
   OPUS_DEF := -DPUNCTIM_WITH_OPUS
 endif
 
-.PHONY: all static shared test test-no-opus example clean emit-status
+PREFIX     ?= /usr/local
+DESTDIR    ?=
+LIBDIR     ?= $(PREFIX)/lib
+INCLUDEDIR ?= $(PREFIX)/include
+VERSION    ?= $(shell tr -d '[:space:]' < $(HERE)/VERSION)
+INSTALL    ?= install
+
+.PHONY: all static shared test test-no-opus example clean emit-status \
+        punctim.pc install uninstall
 
 all: static shared
 
@@ -141,5 +149,29 @@ test-no-opus: $(BUILD)/test_libpunctim $(BUILD)/test_abi_layout $(BUILD)/test_pu
 example: $(BUILD)/game_lobby_demo
 	$(BUILD)/game_lobby_demo
 
+punctim.pc: $(HERE)/punctim.pc.in $(HERE)/VERSION
+	sed -e 's|@PREFIX@|$(PREFIX)|g' \
+	    -e 's|@LIBDIR@|$(LIBDIR)|g' \
+	    -e 's|@INCLUDEDIR@|$(INCLUDEDIR)|g' \
+	    -e 's|@VERSION@|$(VERSION)|g' \
+	    -e 's|@LIBS_PRIVATE@|$(OPUS_LIBS)|g' \
+	    $< > $@
+
+install: all punctim.pc
+	$(INSTALL) -d $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(LIBDIR) \
+		$(DESTDIR)$(LIBDIR)/pkgconfig
+	$(INSTALL) -m 644 $(HERE)/include/punctim.h $(DESTDIR)$(INCLUDEDIR)/punctim.h
+	$(INSTALL) -m 644 $(HERE)/include/punctim_opus.h $(DESTDIR)$(INCLUDEDIR)/punctim_opus.h
+	$(INSTALL) -m 644 $(HERE)/libpunctim.a $(DESTDIR)$(LIBDIR)/libpunctim.a
+	$(INSTALL) -m 755 $(HERE)/libpunctim.so $(DESTDIR)$(LIBDIR)/libpunctim.so
+	$(INSTALL) -m 644 $(HERE)/punctim.pc $(DESTDIR)$(LIBDIR)/pkgconfig/punctim.pc
+
+uninstall:
+	rm -f $(DESTDIR)$(INCLUDEDIR)/punctim.h \
+	      $(DESTDIR)$(INCLUDEDIR)/punctim_opus.h \
+	      $(DESTDIR)$(LIBDIR)/libpunctim.a \
+	      $(DESTDIR)$(LIBDIR)/libpunctim.so \
+	      $(DESTDIR)$(LIBDIR)/pkgconfig/punctim.pc
+
 clean:
-	rm -rf $(BUILD) $(HERE)/libpunctim.a $(HERE)/libpunctim.so
+	rm -rf $(BUILD) $(HERE)/libpunctim.a $(HERE)/libpunctim.so $(HERE)/punctim.pc

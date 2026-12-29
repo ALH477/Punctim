@@ -12,6 +12,7 @@ Gateway WebSocket, and LiveKit SFU. No Fluxer source is vendored or linked.
 make -C libpunctim          # libpunctim.a + libpunctim.so
 make -C libpunctim test     # -Wall -Wextra -Werror
 make -C libpunctim example  # game_lobby_demo
+make -C libpunctim install PREFIX=/usr/local   # headers, .a, .so, punctim.pc
 ```
 
 When `exsc` is on `PATH` (or `$EXSC`), the Makefile compiles the certified

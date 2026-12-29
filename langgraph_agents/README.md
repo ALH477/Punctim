@@ -36,6 +36,22 @@ mesh_recv → receive → route → process (LLM backend) → respond → mesh_s
 - **Streaming bridge**: chunks LLM responses to fit DCF-Text's per-message cap with UTF-8 boundary safety (never splits mid-character).
 - **Coordinator graph**: prefix-based routing to specialist subgraphs. Add new specialists by registering a process function.
 
+## Install
+
+```bash
+# From the repository root (includes the Fluxer sidecar package):
+pip install ".[tui]"
+pip install ".[fluxer,livekit]"
+pip install ".[all]"
+dcf-agent --help
+
+# Agent CLI only:
+pip install "./langgraph_agents[tui]"
+```
+
+Watch, TUI, and Fluxer StreamDB paths expect a source checkout or
+`PUNCTIM_ROOT` pointing at one (`python/MCP`, `lisp/streamdb`).
+
 ## CLI
 
 ```bash

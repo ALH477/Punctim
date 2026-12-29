@@ -14,7 +14,19 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-_ROOT = Path(__file__).resolve().parents[2]
+
+def _fluxer_root() -> Path:
+    env = os.environ.get("PUNCTIM_ROOT", "").strip()
+    if env:
+        return Path(env)
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "python" / "MCP" / "wirelab_core.py").is_file():
+            return parent
+    return here.parents[2]
+
+
+_ROOT = _fluxer_root()
 _AGENTS = _ROOT / "langgraph_agents"
 for _p in (str(_ROOT), str(_AGENTS), str(_ROOT / "python" / "MCP")):
     if _p not in sys.path:

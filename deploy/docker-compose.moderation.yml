@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 DeMoD LLC.
+#
+# One-command self-hosted Punctim moderation sidecar.
+# Fluxer (AGPL-3.0) stays a separate network peer; this stack never vendors it.
+#
+#   cp deploy/.env.example deploy/.env   # fill tokens; never commit .env
+#   docker compose -f deploy/docker-compose.moderation.yml --env-file deploy/.env up --build
+#
+# StreamDB is the sidecar's on-disk watch store (volume punctim-streamdb).
+# Ollama provides a local OpenAI-compatible triage endpoint. Point
+# SHIELDSTRAL_BASE_URL at a Shieldstral / vLLM / llama.cpp server when you
+# host that model yourself. Grok / xAI keys are used only for escalation.
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+
+  punctim-fluxer:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PUNCTIM_ROOT: /opt/punctim
+      LIBPUNCTIM_SO: /usr/local/lib/libpunctim.so
+      PUNCTIM_WATCH_DB: /data/punctim-watch.streamdb
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
+      PUNCTIM_TRIAGE_BACKEND: ${PUNCTIM_TRIAGE_BACKEND:-ollama}
+      PUNCTIM_ESCALATE_BACKEND: ${PUNCTIM_ESCALATE_BACKEND:-grok}
+      PUNCTIM_PERSIST_AUDIO: ${PUNCTIM_PERSIST_AUDIO:-0}
+      PUNCTIM_PERSIST_FRAMES: ${PUNCTIM_PERSIST_FRAMES:-0}
+      FLUXER_ENFORCE: ${FLUXER_ENFORCE:-0}
+    volumes:
+      - punctim-streamdb:/data
+    command: ["fluxer", "--policy", "family-safe", "--db", "/data/punctim-watch.streamdb"]
+
+  punctim-tui:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile
+    profiles: ["tui"]
+    depends_on:
+      - punctim-fluxer
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PUNCTIM_WATCH_DB: /data/punctim-watch.streamdb
+    volumes:
+      - punctim-streamdb:/data
+    stdin_open: true
+    tty: true
+    command: ["tui"]
+
+volumes:
+  punctim-streamdb:
+  ollama-data:

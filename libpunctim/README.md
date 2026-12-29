@@ -7,6 +7,10 @@ digest moderation. See [`../Documentation/LIBPUNCTIM_AND_FLUXER.md`](../Document
 make -C libpunctim          # libpunctim.a and libpunctim.so
 make -C libpunctim test     # -Wall -Wextra -Werror
 make -C libpunctim example
+make -C libpunctim install PREFIX=/usr/local
+# staged install:
+# make -C libpunctim install PREFIX=/usr DESTDIR=/tmp/stage
+pkg-config --cflags --libs punctim
 ```
 
 When `exsc` is available the certified Exsecutor codec is compiled with

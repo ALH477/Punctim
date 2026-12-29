@@ -322,7 +322,9 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 def cmd_fluxer(args: argparse.Namespace) -> int:
     """Run the Fluxer chat + LiveKit voice/streaming sidecar bridge."""
-    root = Path(__file__).resolve().parents[2]
+    from langgraph_agents.repo_paths import punctim_root
+
+    root = punctim_root()
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     from integrations.fluxer.bridge import run_bridge

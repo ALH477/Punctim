@@ -43,6 +43,9 @@ perl/MYMETA.*
 Documentation/_build/
 Documentation/_include/
 
+# libpunctim install metadata generated from punctim.pc.in
+libpunctim/punctim.pc
+
 # Nix build artifacts
 result
 result-*
@@ -54,3 +57,6 @@ result-*
 
 # Truthgate run receipt (python3 -m truthgate verify --receipt); not a source file
 .truthgate/receipt.json
+
+# Local deploy secrets
+deploy/.env

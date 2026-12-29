@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 DeMoD LLC.
+#
+# Multi-stage image: libpunctim + dcf-agent + Fluxer moderation sidecar.
+# Fluxer itself is AGPL-3.0 and is never copied into this LGPL image;
+# the sidecar talks to a Fluxer instance over HTTP / Gateway / LiveKit.
+#
+#   podman build -f deploy/Containerfile -t punctim-moderation .
+#   podman compose -f deploy/docker-compose.moderation.yml up
+
+FROM debian:bookworm-slim AS native
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential make pkg-config ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY libpunctim/ ./libpunctim/
+COPY lisp/streamdb/ ./lisp/streamdb/
+COPY LICENSE ./LICENSE
+RUN make -C libpunctim all \
+    && make -C libpunctim install PREFIX=/usr DESTDIR=/out \
+    && gcc -shared -fPIC -O2 -o /out/libstreamdb.so lisp/streamdb/streamdb.c
+
+FROM python:3.12-slim-bookworm AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libopus0 ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home --uid 10001 punctim
+
+COPY --from=native /out/usr/lib/libpunctim.so /usr/local/lib/libpunctim.so
+COPY --from=native /out/usr/include/punctim.h /usr/local/include/punctim.h
+COPY --from=native /out/usr/include/punctim_opus.h /usr/local/include/punctim_opus.h
+
+WORKDIR /opt/punctim
+COPY pyproject.toml ./
+COPY langgraph_agents/ ./langgraph_agents/
+COPY integrations/ ./integrations/
+COPY python/MCP/ ./python/MCP/
+COPY lisp/streamdb/ ./lisp/streamdb/
+COPY libpunctim/include/ ./libpunctim/include/
+COPY --from=native /out/libstreamdb.so /opt/punctim/lisp/streamdb/libstreamdb.so
+
+RUN pip install --no-cache-dir ".[all]" \
+    && ldconfig
+
+ENV PUNCTIM_ROOT=/opt/punctim \
+    LIBPUNCTIM_SO=/usr/local/lib/libpunctim.so \
+    LD_LIBRARY_PATH=/usr/local/lib \
+    PUNCTIM_WATCH_DB=/data/punctim-watch.streamdb \
+    PUNCTIM_MODERATION_POLICY=family-safe \
+    PUNCTIM_TRIAGE_BACKEND=ollama \
+    PUNCTIM_ESCALATE_BACKEND=grok \
+    PYTHONUNBUFFERED=1
+
+RUN mkdir -p /data && chown punctim:punctim /data
+USER punctim
+VOLUME ["/data"]
+
+ENTRYPOINT ["dcf-agent"]
+CMD ["fluxer", "--policy", "family-safe", "--db", "/data/punctim-watch.streamdb"]

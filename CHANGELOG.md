@@ -8,6 +8,18 @@ reserved for when the full advertised language set is green in CI.
 ## [Unreleased]
 
 ### Added
+- **Packaging and launch kit.** `libpunctim` now installs headers, static and
+  shared libraries, and `punctim.pc` (`make -C libpunctim install`, `PREFIX` /
+  `DESTDIR`). `scripts/package-release.sh` writes versioned `libpunctim`, Unity
+  UPM, Godot, and Unreal archives plus `SHA256SUMS`. Root `pyproject.toml`
+  exposes `dcf-agent` with extras `tui`, `fluxer`, `livekit`, and `all`.
+  `deploy/Containerfile` and `deploy/docker-compose.moderation.yml` run the
+  Fluxer sidecar with a StreamDB volume and local Ollama triage.
+  [`Documentation/LAUNCH_KIT.md`](Documentation/LAUNCH_KIT.md) holds the
+  release notes, Show HN, X, and Reddit drafts.
+- **Unity / Godot / Unreal bindings and optional Opus helper** on the
+  `libpunctim` C ABI (`libpunctim/bindings/`, `punctim_opus_*`). See
+  [`Documentation/ENGINE_BINDINGS.md`](Documentation/ENGINE_BINDINGS.md).
 - **`libpunctim` C11 library** (`libpunctim/`) — game text-chat pre-screen,
   post-decoder PCM16 VAD/clipping/mic-spam, DeModFrame/SuperPack digest, and
   policy presets. Builds with `cc`/`gcc`/`clang`. When `exsc` is present the

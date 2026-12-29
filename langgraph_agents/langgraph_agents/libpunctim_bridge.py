@@ -13,7 +13,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-_ROOT = Path(__file__).resolve().parents[2]
+from langgraph_agents.repo_paths import punctim_root
+
+_ROOT = punctim_root()
 _LIB: ctypes.CDLL | None = None
 _LOAD_ERROR = ""
 

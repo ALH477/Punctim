@@ -3,7 +3,7 @@
 # point for setup, certification, tests, docs, and the client (see README.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help setup certify test-a2a io-matrix ci-local test docs client clean libpunctim
+.PHONY: help setup certify test-a2a io-matrix ci-local test docs client clean libpunctim package-release
 
 help: ## List the available tasks
 	@echo "Punctim / DCF — make targets:"
@@ -99,6 +99,9 @@ ci-local: ## Run the wire-certify CI workflow locally (host toolchains + nix for
 
 libpunctim: ## Build libpunctim.a / libpunctim.so and run the C11 tests
 	$(MAKE) -C libpunctim all test example
+
+package-release: ## Build versioned release tarballs into dist/ with SHA256SUMS
+	bash scripts/package-release.sh
 
 test: ## Run per-language tests (codec + rust + python; best-effort)
 	cd codec && cargo test
